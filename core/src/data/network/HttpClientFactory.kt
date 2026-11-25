@@ -1,25 +1,19 @@
 package com.ranjan.somiq.core.data.network
 
-import com.ranjan.somiq.core.consts.BASE_URL
-import io.ktor.client.HttpClient
-import io.ktor.client.HttpClientConfig
-import io.ktor.client.network.sockets.ConnectTimeoutException
-import io.ktor.client.network.sockets.SocketTimeoutException
-import io.ktor.client.plugins.HttpResponseValidator
-import io.ktor.client.plugins.auth.Auth
-import io.ktor.client.plugins.auth.providers.BearerTokens
-import io.ktor.client.plugins.auth.providers.bearer
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.plugins.defaultRequest
-import io.ktor.client.plugins.logging.DEFAULT
-import io.ktor.client.plugins.logging.LogLevel
-import io.ktor.client.plugins.logging.Logger
-import io.ktor.client.plugins.logging.Logging
-import io.ktor.http.ContentType
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.contentType
-import io.ktor.serialization.kotlinx.json.json
-import io.ktor.util.network.UnresolvedAddressException
+import com.ranjan.somiq.core.consts.BASE_HOST
+import com.ranjan.somiq.core.consts.STRATUS_HOST
+import io.ktor.client.*
+import io.ktor.client.network.sockets.*
+import io.ktor.client.plugins.*
+import io.ktor.client.plugins.api.*
+import io.ktor.client.plugins.auth.*
+import io.ktor.client.plugins.auth.providers.*
+import io.ktor.client.plugins.contentnegotiation.*
+import io.ktor.client.plugins.logging.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import io.ktor.serialization.kotlinx.json.*
+import io.ktor.util.network.*
 import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 
@@ -45,7 +39,10 @@ fun HttpClientConfig<*>.setupCommonPlugins() {
     }
 
     defaultRequest {
-        url(BASE_URL.removeSuffix("/") + "/")
+        url {
+            protocol = URLProtocol.HTTPS
+            host = BASE_HOST
+        }
         contentType(ContentType.Application.Json) // default Content-Type
     }
 
@@ -96,13 +93,24 @@ fun provideAuthHttpClient(
             }
 
             refreshTokens {
-                val newTokens = tokenRefresher.tryRefresh(oldRefreshToken = oldTokens?.refreshToken)
-                    ?: return@refreshTokens null
+                val requestHost = response.request.url.host
+                if (BASE_HOST != requestHost) return@refreshTokens null
+
+                val newTokens = tokenRefresher.tryRefresh(oldTokens?.refreshToken) ?: return@refreshTokens null
                 BearerTokens(newTokens.accessToken, newTokens.refreshToken)
             }
             sendWithoutRequest { request ->
-                BASE_URL.contains(request.url.host)
+                request.url.host == BASE_HOST && request.url.protocol == URLProtocol.HTTPS
             }
         }
     }
+
+    install(createClientPlugin("StratusAuth") {
+        onRequest { request, _ ->
+            if (request.url.host != STRATUS_HOST) return@onRequest
+
+            request.contentType(ContentType.Image.JPEG)
+            request.headers.append(HttpHeaders.Authorization, "Zoho-oauthtoken ${tokenProvider.getAccessToken()}")
+        }
+    })
 }

@@ -5,7 +5,12 @@
       <module fileurl="file://$PROJECT_DIR$/Somiq.iml" filepath="$PROJECT_DIR$/Somiq.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/Somiq.iosApp.iml" filepath="$PROJECT_DIR$/.idea/Somiq.iosApp.iml" />
       <module fileurl="file://$PROJECT_DIR$/.idea/Somiq.iosApp.iosApp.iml" filepath="$PROJECT_DIR$/.idea/Somiq.iosApp.iosApp.iml" />
-      <module fileurl="file://$PROJECT_DIR$/core/core.iml" filepath="$PROJECT_DIR$/core/core.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/Somiq.iosApp2.iml" filepath="$PROJECT_DIR$/.idea/Somiq.iosApp2.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/Somiq.iosApp2.iosApp.iml" filepath="$PROJECT_DIR$/.idea/Somiq.iosApp2.iosApp.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/Somiq.iosApp2.iosApp2.iml" filepath="$PROJECT_DIR$/.idea/Somiq.iosApp2.iosApp2.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/Somiq.iosApp2.iosApp3.iml" filepath="$PROJECT_DIR$/.idea/Somiq.iosApp2.iosApp3.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/Somiq.iosApp2.iosApp4.iml" filepath="$PROJECT_DIR$/.idea/Somiq.iosApp2.iosApp4.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/Somiq.iosApp3.iml" filepath="$PROJECT_DIR$/.idea/Somiq.iosApp3.iml" />
     </modules>
   </component>
 </project>

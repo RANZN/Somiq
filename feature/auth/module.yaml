@@ -14,7 +14,6 @@ dependencies:
   - $libs.androidx.lifecycle.viewmodelCompose
   - $libs.androidx.lifecycle.runtimeCompose
   - $libs.koin.compose.viewmodel
-  - $libs.koin.core
   - $libs.kotlinx.serialization.json
   - $libs.ktor.client.core
   - $libs.ktor.client.content.negotiation

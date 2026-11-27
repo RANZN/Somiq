@@ -1,11 +1,9 @@
 package com.ranjan.somiq.core.data.network
 
 import com.ranjan.somiq.core.consts.BASE_HOST
-import com.ranjan.somiq.core.consts.STRATUS_HOST
 import io.ktor.client.*
 import io.ktor.client.network.sockets.*
 import io.ktor.client.plugins.*
-import io.ktor.client.plugins.api.*
 import io.ktor.client.plugins.auth.*
 import io.ktor.client.plugins.auth.providers.*
 import io.ktor.client.plugins.contentnegotiation.*
@@ -49,6 +47,10 @@ fun HttpClientConfig<*>.setupCommonPlugins() {
     install(Logging) {
         logger = Logger.DEFAULT
         level = LogLevel.ALL
+
+        filter {
+            it.method == HttpMethod.Post
+        }
     }
 
     expectSuccess = false
@@ -104,13 +106,4 @@ fun provideAuthHttpClient(
             }
         }
     }
-
-    install(createClientPlugin("StratusAuth") {
-        onRequest { request, _ ->
-            if (request.url.host != STRATUS_HOST) return@onRequest
-
-            request.contentType(ContentType.Image.JPEG)
-            request.headers.append(HttpHeaders.Authorization, "Zoho-oauthtoken ${tokenProvider.getAccessToken()}")
-        }
-    })
 }

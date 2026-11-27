@@ -38,6 +38,8 @@ import com.ranjan.somiq.navigation.AppNavGraph.VideoCall
 import com.ranjan.somiq.navigation.AppNavGraph.VoiceCall
 import com.ranjan.somiq.notifications.NotificationsScreen
 import com.ranjan.somiq.profile.ui.ProfileScreenHost
+import com.ranjan.somiq.createpost.CreatePostScreenHost
+import com.ranjan.somiq.createstory.CreateStoryScreenHost
 
 fun EntryProviderScope<NavKey>.homeEntries(backStack: NavBackStack<NavKey>) {
     entry<HomeGraph> {
@@ -61,11 +63,11 @@ fun EntryProviderScope<NavKey>.homeEntries(backStack: NavBackStack<NavKey>) {
     }
 
     entry<CreatePostScreen> {
-//        CreatePostScreenHost(onBack = { backStack.removeLastOrNull() })
+        CreatePostScreenHost(onBack = { backStack.removeLastOrNull() })
     }
 
     entry<CreateStoryScreen> {
-//        CreateStoryScreenHost(onBack = { backStack.removeLastOrNull() })
+        CreateStoryScreenHost(onBack = { backStack.removeLastOrNull() })
     }
 
     entry<StoryView> { key: StoryView ->

@@ -29,7 +29,10 @@ val postDetailModule = module {
             toggleBookmarkUseCase = get(),
             getCommentsUseCase = get(),
             createCommentUseCase = get(),
-            toggleCommentLikeUseCase = get()
+            toggleCommentLikeUseCase = get(),
+            deletePostUseCase = get(),
+            feedRepository = get(),
+            authStateManager = get(),
         )
     }
 }

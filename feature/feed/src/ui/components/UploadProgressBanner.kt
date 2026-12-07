@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -31,6 +34,7 @@ import kotlin.time.Duration.Companion.seconds
 fun UploadProgressBanner(
     state: UploadState,
     onSuccessFinished: () -> Unit,
+    onRetryClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (state is UploadState.Idle) return
@@ -45,6 +49,7 @@ fun UploadProgressBanner(
     ) {
         val imageUri = when (state) {
             is UploadState.Uploading -> state.imageUris.firstOrNull()
+            is UploadState.Failed -> state.imageUris.firstOrNull()
             else -> null
         }
 
@@ -53,7 +58,7 @@ fun UploadProgressBanner(
                 imageUrl = imageUri,
                 contentDescription = "Uploading post preview",
                 modifier = Modifier
-                    .size(24.dp)
+                    .size(28.dp)
                     .clip(RoundedCornerShape(4.dp)),
                 contentScale = ContentScale.Crop
             )
@@ -68,9 +73,10 @@ fun UploadProgressBanner(
                     strokeWidth = 2.dp
                 )
                 Text(
-                    text = "Posting...",
+                    text = "Posting (${state.imageUris.size} photo${if (state.imageUris.size == 1) "" else "s"})...",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
                 )
             }
             is UploadState.Success -> {
@@ -83,7 +89,8 @@ fun UploadProgressBanner(
                 Text(
                     text = "Posted successfully!",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
                 )
                 LaunchedEffect(Unit) {
                     delay(2.seconds)
@@ -100,11 +107,23 @@ fun UploadProgressBanner(
                 Text(
                     text = "Failed to post.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f)
                 )
-                LaunchedEffect(Unit) {
-                    delay(4.seconds)
-                    onSuccessFinished()
+                if (state.imageUris.isNotEmpty()) {
+                    TextButton(onClick = onRetryClick) {
+                        Text("Retry")
+                    }
+                }
+                IconButton(
+                    onClick = onSuccessFinished,
+                    modifier = Modifier.size(24.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Dismiss",
+                        modifier = Modifier.size(16.dp)
+                    )
                 }
             }
             else -> {}

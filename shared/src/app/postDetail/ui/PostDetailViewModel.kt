@@ -7,8 +7,12 @@ import com.ranjan.somiq.app.postDetail.domain.usecase.ToggleCommentLikeUseCase
 import com.ranjan.somiq.app.postDetail.ui.PostDetailContract.Effect
 import com.ranjan.somiq.app.postDetail.ui.PostDetailContract.Intent
 import com.ranjan.somiq.app.postDetail.ui.PostDetailContract.UiState
+import com.ranjan.somiq.core.data.local.AuthStateManager
 import com.ranjan.somiq.core.presentation.error.toAppError
 import com.ranjan.somiq.core.presentation.viewmodel.BaseViewModel
+import com.ranjan.somiq.feed.data.cache.PostCacheEvent
+import com.ranjan.somiq.feed.domain.repository.FeedRepository
+import com.ranjan.somiq.feed.domain.usecase.DeletePostUseCase
 import com.ranjan.somiq.feed.domain.usecase.GetPostUseCase
 import com.ranjan.somiq.feed.domain.usecase.ToggleBookmarkUseCase
 import com.ranjan.somiq.feed.domain.usecase.ToggleLikeUseCase
@@ -24,11 +28,35 @@ class PostDetailViewModel(
     private val toggleBookmarkUseCase: ToggleBookmarkUseCase,
     private val getCommentsUseCase: GetCommentsUseCase,
     private val createCommentUseCase: CreateCommentUseCase,
-    private val toggleCommentLikeUseCase: ToggleCommentLikeUseCase
+    private val toggleCommentLikeUseCase: ToggleCommentLikeUseCase,
+    private val deletePostUseCase: DeletePostUseCase,
+    private val feedRepository: FeedRepository,
+    private val authStateManager: AuthStateManager,
 ) : BaseViewModel<Intent, Effect>() {
 
     private val _uiState = MutableStateFlow(UiState())
     val uiState = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            authStateManager.userId.collect { uid ->
+                _uiState.update { it.copy(currentUserId = uid) }
+            }
+        }
+        viewModelScope.launch {
+            feedRepository.postEvents.collect { event ->
+                when (event) {
+                    is PostCacheEvent.Updated -> if (event.post.id == postId) {
+                        _uiState.update { it.copy(post = event.post) }
+                    }
+                    is PostCacheEvent.Deleted -> if (event.postId == postId) {
+                        emitEffect(Effect.PostDeleted)
+                    }
+                }
+            }
+        }
+    }
+
     override fun onIntent(intent: Intent) {
         viewModelScope.launch {
             when (intent) {
@@ -43,6 +71,22 @@ class PostDetailViewModel(
                 is Intent.ToggleCommentLike -> toggleCommentLike(intent.commentId)
                 is Intent.ToggleLike -> toggleLike()
                 is Intent.ToggleBookmark -> toggleBookmark()
+                is Intent.ShowMoreOptions -> _uiState.update { it.copy(showOptionsSheet = true) }
+                is Intent.DismissMoreOptions -> _uiState.update { it.copy(showOptionsSheet = false) }
+                is Intent.EditPost -> {
+                    _uiState.update { it.copy(showOptionsSheet = false) }
+                    emitEffect(Effect.NavigateToEditPost(postId))
+                }
+                is Intent.RequestDeletePost -> _uiState.update {
+                    it.copy(showOptionsSheet = false, showDeleteDialog = true)
+                }
+                is Intent.DismissDeleteDialog -> _uiState.update { it.copy(showDeleteDialog = false) }
+                is Intent.ConfirmDeletePost -> {
+                    _uiState.update { it.copy(showDeleteDialog = false) }
+                    deletePostUseCase(postId).onFailure { error ->
+                        showSnackbar(error.toAppError(PostDetailContract.ScreenError.DeletePostFailed))
+                    }
+                }
                 is Intent.Refresh -> {
                     launch { loadPost() }
                     launch { loadComments() }

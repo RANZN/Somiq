@@ -7,10 +7,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
@@ -113,7 +124,8 @@ fun FeedScreen(
                         item(key = "upload_progress") {
                             UploadProgressBanner(
                                 state = uiState.uploadState,
-                                onSuccessFinished = { onIntent(Intent.DismissUploadProgress) }
+                                onSuccessFinished = { onIntent(Intent.DismissUploadProgress) },
+                                onRetryClick = { onIntent(Intent.RetryUpload) }
                             )
                         }
                     },
@@ -131,5 +143,89 @@ fun FeedScreen(
                 )
             }
         }
+    }
+
+    val optionsPost = uiState.optionsPost
+    if (optionsPost != null) {
+        val isOwnPost = uiState.currentUserId != null && uiState.currentUserId == optionsPost.authorId
+        ModalBottomSheet(
+            onDismissRequest = { onIntent(Intent.DismissPostOptions) }
+        ) {
+            Column(modifier = Modifier.padding(bottom = 24.dp)) {
+                if (isOwnPost) {
+                    ListItem(
+                        headlineContent = { Text("Edit post") },
+                        leadingContent = {
+                            Icon(Icons.Default.Edit, contentDescription = null)
+                        },
+                        modifier = Modifier.clickable {
+                            onIntent(Intent.OnEditPostClick(optionsPost.id))
+                        }
+                    )
+                    ListItem(
+                        headlineContent = {
+                            Text("Delete post", color = MaterialTheme.colorScheme.error)
+                        },
+                        leadingContent = {
+                            Icon(
+                                Icons.Default.DeleteOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            onIntent(Intent.RequestDeletePost(optionsPost.id))
+                        }
+                    )
+                }
+                ListItem(
+                    headlineContent = {
+                        Text(if (optionsPost.isBookmarked) "Remove from saved" else "Save post")
+                    },
+                    leadingContent = {
+                        Icon(
+                            imageVector = if (optionsPost.isBookmarked) {
+                                Icons.Default.Bookmark
+                            } else {
+                                Icons.Default.BookmarkBorder
+                            },
+                            contentDescription = null
+                        )
+                    },
+                    modifier = Modifier.clickable {
+                        onIntent(Intent.ToggleBookmark(optionsPost.id))
+                        onIntent(Intent.DismissPostOptions)
+                    }
+                )
+                ListItem(
+                    headlineContent = { Text("View post details") },
+                    leadingContent = {
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                    },
+                    modifier = Modifier.clickable {
+                        onIntent(Intent.DismissPostOptions)
+                        onIntent(Intent.OnPostClick(optionsPost.id))
+                    }
+                )
+            }
+        }
+    }
+
+    if (uiState.deleteConfirmPostId != null) {
+        AlertDialog(
+            onDismissRequest = { onIntent(Intent.DismissDeleteConfirmation) },
+            title = { Text("Delete post?") },
+            text = { Text("This action cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = { onIntent(Intent.ConfirmDeletePost) }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { onIntent(Intent.DismissDeleteConfirmation) }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }

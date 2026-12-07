@@ -9,6 +9,7 @@ import com.ranjan.somiq.core.presentation.model.UiText
 import com.ranjan.somiq.core.presentation.viewmodel.BaseUiEffect
 import com.ranjan.somiq.core.presentation.viewmodel.BaseUiIntent
 import com.ranjan.somiq.core.resources.Res
+import com.ranjan.somiq.core.resources.error_failed_to_delete_post
 import com.ranjan.somiq.core.resources.error_failed_to_load_comments
 import com.ranjan.somiq.core.resources.error_failed_to_load_post
 import com.ranjan.somiq.core.resources.error_failed_to_post_comment
@@ -21,17 +22,22 @@ object PostDetailContract {
         data object LoadCommentsFailed : ScreenError()
         data object PostCommentFailed : ScreenError()
         data object ToggleCommentLikeFailed : ScreenError()
+        data object DeletePostFailed : ScreenError()
         override fun toUiText(): UiText = when (this) {
             LoadPostFailed -> UiText.Resource(Res.string.error_failed_to_load_post)
             LoadCommentsFailed -> UiText.Resource(Res.string.error_failed_to_load_comments)
             PostCommentFailed -> UiText.Resource(Res.string.error_failed_to_post_comment)
             ToggleCommentLikeFailed -> UiText.Resource(Res.string.error_failed_to_toggle_comment_like)
+            DeletePostFailed -> UiText.Resource(Res.string.error_failed_to_delete_post)
         }
     }
     @Stable
     data class UiState(
         val isLoading: Boolean = false,
         val post: Post? = null,
+        val currentUserId: String? = null,
+        val showOptionsSheet: Boolean = false,
+        val showDeleteDialog: Boolean = false,
         val comments: List<CommentResponse> = emptyList(),
         val isLoadingComments: Boolean = false,
         val error: AppError? = null,
@@ -44,9 +50,17 @@ object PostDetailContract {
         data class ToggleCommentLike(val commentId: String) : Intent()
         data object ToggleLike : Intent()
         data object ToggleBookmark : Intent()
+        data object ShowMoreOptions : Intent()
+        data object DismissMoreOptions : Intent()
+        data object EditPost : Intent()
+        data object RequestDeletePost : Intent()
+        data object DismissDeleteDialog : Intent()
+        data object ConfirmDeletePost : Intent()
         data object Refresh : Intent()
     }
     sealed class Effect : BaseUiEffect {
         data object CommentPosted : Effect()
+        data class NavigateToEditPost(val postId: String) : Effect()
+        data object PostDeleted : Effect()
     }
 }

@@ -8,6 +8,7 @@ import com.ranjan.somiq.core.presentation.model.UiText
 import com.ranjan.somiq.core.presentation.viewmodel.BaseUiEffect
 import com.ranjan.somiq.core.presentation.viewmodel.BaseUiIntent
 import com.ranjan.somiq.core.resources.Res
+import com.ranjan.somiq.core.resources.error_failed_to_delete_post
 import com.ranjan.somiq.core.resources.error_failed_to_load_feed
 import com.ranjan.somiq.core.resources.error_failed_to_load_more
 import com.ranjan.somiq.core.resources.error_failed_to_refresh_feed
@@ -23,18 +24,23 @@ object FeedContract {
         data object LoadMoreFailed : ScreenError()
         data object ToggleLikeFailed : ScreenError()
         data object ToggleBookmarkFailed : ScreenError()
+        data object DeletePostFailed : ScreenError()
         override fun toUiText(): UiText = when (this) {
             LoadFeedFailed -> UiText.Resource(Res.string.error_failed_to_load_feed)
             RefreshFeedFailed -> UiText.Resource(Res.string.error_failed_to_refresh_feed)
             LoadMoreFailed -> UiText.Resource(Res.string.error_failed_to_load_more)
             ToggleLikeFailed -> UiText.Resource(Res.string.error_failed_to_update_like)
             ToggleBookmarkFailed -> UiText.Resource(Res.string.error_failed_to_update_bookmark)
+            DeletePostFailed -> UiText.Resource(Res.string.error_failed_to_delete_post)
         }
     }
     @Stable
     data class UiState(
         val posts: List<Post> = emptyList(),
         val stories: List<Story> = emptyList(),
+        val currentUserId: String? = null,
+        val optionsPost: Post? = null,
+        val deleteConfirmPostId: String? = null,
         val nextCursor: String? = null,
         val loading: Boolean = false,
         val loadingMore: Boolean = false,
@@ -58,6 +64,11 @@ object FeedContract {
         data class OnCommentClick(val postId: String) : Intent
         data class OnShareClick(val postId: String) : Intent
         data class OnMoreClick(val postId: String) : Intent
+        object DismissPostOptions : Intent
+        data class OnEditPostClick(val postId: String) : Intent
+        data class RequestDeletePost(val postId: String) : Intent
+        object DismissDeleteConfirmation : Intent
+        object ConfirmDeletePost : Intent
         data class OnUserClick(val userId: String) : Intent
         data class OnStoryClick(val storyId: String) : Intent
         object OnCreatePostClick : Intent
@@ -66,10 +77,12 @@ object FeedContract {
         object OnAddStoryClick : Intent
         object ClearError : Intent
         object Retry : Intent
+        object RetryUpload : Intent
         object DismissUploadProgress : Intent
     }
     sealed interface Effect : BaseUiEffect {
         data class NavigateToPost(val postId: String) : Effect
+        data class NavigateToEditPost(val postId: String) : Effect
         data class NavigateToUser(val userId: String) : Effect
         data class NavigateToComments(val postId: String) : Effect
         data class ShowShareDialog(val postId: String) : Effect

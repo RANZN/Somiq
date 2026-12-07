@@ -25,6 +25,8 @@
     <string name="error_failed_to_load_collections">Failed to load collections</string>
     <string name="error_failed_to_create_collection">Failed to create collection</string>
     <string name="error_failed_to_create_post">Failed to create post</string>
+    <string name="error_failed_to_update_post">Failed to update post</string>
+    <string name="error_failed_to_delete_post">Failed to delete post</string>
     <string name="error_failed_to_upload_image">Failed to upload image</string>
     <string name="error_failed_to_create_story">Failed to create story</string>
     <string name="error_failed_to_load_reels">Failed to load reels</string>

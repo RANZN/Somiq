@@ -31,6 +31,7 @@ fun FeedScreenHost(
     onConfigureUi: (ScreenUiConfig) -> Unit = {},
     scrollToTopTrigger: Int = 0,
     onCreatePost: () -> Unit = {},
+    onNavigateToEditPost: (String) -> Unit = {},
     onNavigateToNotifications: () -> Unit = {},
     onNavigateToChat: () -> Unit = {},
     onNavigateToCreateStory: () -> Unit = {},
@@ -46,6 +47,7 @@ fun FeedScreenHost(
     viewModel.collectEffects { effect ->
         when (effect) {
             is Effect.NavigateToPost -> onNavigateToPost(effect.postId)
+            is Effect.NavigateToEditPost -> onNavigateToEditPost(effect.postId)
             is Effect.NavigateToUser -> onNavigateToUser(effect.userId)
             is Effect.NavigateToComments -> onNavigateToComments(effect.postId)
             is Effect.ShowShareDialog -> onShowShareDialog(effect.postId)

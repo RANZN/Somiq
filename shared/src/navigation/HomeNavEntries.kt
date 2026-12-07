@@ -28,6 +28,7 @@ import com.ranjan.somiq.navigation.AppNavGraph.Collections
 import com.ranjan.somiq.navigation.AppNavGraph.Conversation
 import com.ranjan.somiq.navigation.AppNavGraph.CreatePostScreen
 import com.ranjan.somiq.navigation.AppNavGraph.CreateStoryScreen
+import com.ranjan.somiq.navigation.AppNavGraph.EditPostScreen
 import com.ranjan.somiq.navigation.AppNavGraph.HomeGraph
 import com.ranjan.somiq.navigation.AppNavGraph.Notifications
 import com.ranjan.somiq.navigation.AppNavGraph.PostDetail
@@ -38,6 +39,9 @@ import com.ranjan.somiq.navigation.AppNavGraph.VideoCall
 import com.ranjan.somiq.navigation.AppNavGraph.VoiceCall
 import com.ranjan.somiq.notifications.NotificationsScreen
 import com.ranjan.somiq.profile.ui.ProfileScreenHost
+import com.ranjan.somiq.createpost.CreatePostScreenHost
+import com.ranjan.somiq.createstory.CreateStoryScreenHost
+import com.ranjan.somiq.editpost.EditPostScreenHost
 
 fun EntryProviderScope<NavKey>.homeEntries(backStack: NavBackStack<NavKey>) {
     entry<HomeGraph> {
@@ -55,17 +59,31 @@ fun EntryProviderScope<NavKey>.homeEntries(backStack: NavBackStack<NavKey>) {
             onNavigateToConversation = { userId -> backStack.add(Conversation(userId)) },
             onNavigateToNotifications = { backStack.add(Notifications) },
             onNavigateToCreatePost = { backStack.add(CreatePostScreen) },
+            onNavigateToEditPost = { postId -> backStack.add(EditPostScreen(postId)) },
             onNavigateToCreateStory = { backStack.add(CreateStoryScreen) },
             navigateToSettings = { backStack.add(Settings) }
         )
     }
 
     entry<CreatePostScreen> {
-//        CreatePostScreenHost(onBack = { backStack.removeLastOrNull() })
+        CreatePostScreenHost(onBack = { backStack.removeLastOrNull() })
+    }
+
+    entry<EditPostScreen> { key: EditPostScreen ->
+        EditPostScreenHost(
+            postId = key.postId,
+            onBack = { backStack.removeLastOrNull() },
+            onPostDeleted = {
+                backStack.removeLastOrNull()
+                if (backStack.lastOrNull() is PostDetail) {
+                    backStack.removeLastOrNull()
+                }
+            },
+        )
     }
 
     entry<CreateStoryScreen> {
-//        CreateStoryScreenHost(onBack = { backStack.removeLastOrNull() })
+        CreateStoryScreenHost(onBack = { backStack.removeLastOrNull() })
     }
 
     entry<StoryView> { key: StoryView ->
@@ -116,7 +134,8 @@ fun EntryProviderScope<NavKey>.homeEntries(backStack: NavBackStack<NavKey>) {
     entry<PostDetail> { key: PostDetail ->
         PostDetailHostScreen(
             postId = key.postId,
-            onBackClick = { backStack.removeLastOrNull() }
+            onBackClick = { backStack.removeLastOrNull() },
+            onNavigateToEditPost = { postId -> backStack.add(EditPostScreen(postId)) },
         )
     }
 

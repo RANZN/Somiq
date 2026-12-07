@@ -98,6 +98,7 @@ fun HomeScreen(
                         },
                         scrollToTopTrigger = state.scrollToTopKey,
                         onCreatePost = { action(Intent.CreatePost) },
+                        onNavigateToEditPost = { action(Intent.NavigateToEditPost(it)) },
                         onNavigateToNotifications = { action(Intent.NavigateToNotifications) },
                         onNavigateToCreateStory = { action(Intent.NavigateToCreateStory) },
                         onNavigateToUser = { action(Intent.NavigateToUser(it)) },

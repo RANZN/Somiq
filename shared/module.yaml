@@ -10,6 +10,7 @@ dependencies:
   - //feature/chat
   - //feature/media
   - //feature/media-editor
+  - //feature/content-creation
   - $compose.runtime
   - $compose.foundation
   - $compose.material3

@@ -1,8 +1,9 @@
 [versions]
 # --- Toolchain ---
-kotlin = "2.4.10"
+kotlin = "2.4.21"
 agp = "9.1.0"
 ksp = "2.3.10"
+appstate = "1.0.0-alpha01"
 
 # --- Android SDK ---
 android-compileSdk = "37"
@@ -64,6 +65,10 @@ androidx-activity-compose = { module = "androidx.activity:activity-compose", ver
 androidx-lifecycle-viewmodelCompose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "androidx-lifecycle" }
 androidx-lifecycle-runtimeCompose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidx-lifecycle" }
 androidx-lifecycle-viewmodel-navigation3 = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "androidx-lifecycle" }
+
+# --- App Store ---
+androidx-appstate-transform = { module = "androidx.appstate.transform:transform", version.ref = "appstate" }
+androidx-appstate-statestore = { module = "androidx.appstate.statestore:statestore", version.ref = "appstate" }
 
 # --- DataStore (KMP) ---
 androidx-datastore-preferences-core = { module = "androidx.datastore:datastore-preferences-core", version.ref = "datastore" }

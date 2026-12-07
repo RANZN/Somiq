@@ -26,6 +26,7 @@ object HomeContract {
         data class NavigateToConversation(val userId: String) : Intent
         data object NavigateToNotifications : Intent
         data object CreatePost : Intent
+        data class NavigateToEditPost(val postId: String) : Intent
         data object NewChat : Intent
         data object NavigateToCreateStory : Intent
     }
@@ -45,6 +46,7 @@ object HomeContract {
         data class NavigateToConversation(val userId: String) : Effect
         data object NavigateToNotifications : Effect
         data object NavigateToCreatePost : Effect
+        data class NavigateToEditPost(val postId: String) : Effect
         data object NavigateToCreateStory : Effect
         data object NavigateToNewChat : Effect
     }

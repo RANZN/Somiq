@@ -38,6 +38,9 @@ sealed interface AppNavGraph : NavKey {
     data object CreatePostScreen : AppNavGraph
 
     @Serializable
+    data class EditPostScreen(val postId: String) : AppNavGraph
+
+    @Serializable
     data object CreateStoryScreen : AppNavGraph
 
     @Serializable

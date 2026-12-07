@@ -19,7 +19,10 @@ data class PostDto(
     val likesCount: Long,
     val bookmarksCount: Long,
     val isLiked: Boolean = false,
-    val isBookmarked: Boolean = false
+    val isBookmarked: Boolean = false,
+    val location: String? = null,
+    val tags: List<String> = emptyList(),
+    val commentsDisabled: Boolean = false,
 )
 
 @Serializable
@@ -54,7 +57,19 @@ data class CreateStoryRequestDto(
 @Serializable
 data class CreatePostRequestDto(
     val caption: String,
-    val mediaUrls: List<PostMediaDto> = emptyList()
+    val mediaUrls: List<PostMediaDto> = emptyList(),
+    val location: String? = null,
+    val tags: List<String> = emptyList(),
+    val commentsDisabled: Boolean = false,
+)
+
+@Serializable
+data class UpdatePostRequestDto(
+    val caption: String,
+    val location: String? = null,
+    val tags: List<String> = emptyList(),
+    val commentsDisabled: Boolean = false,
+    val mediaUrls: List<String>? = null,
 )
 
 @Serializable

@@ -15,6 +15,7 @@ import org.koin.core.parameter.parametersOf
 fun PostDetailHostScreen(
     postId: String,
     onBackClick: () -> Unit,
+    onNavigateToEditPost: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val viewModel: PostDetailViewModel = koinViewModel(parameters = { parametersOf(postId) })
@@ -27,6 +28,8 @@ fun PostDetailHostScreen(
             is Effect.CommentPosted -> {
                 // Handle success
             }
+            is Effect.NavigateToEditPost -> onNavigateToEditPost(effect.postId)
+            is Effect.PostDeleted -> onBackClick()
         }
     }
     PostDetailScreen(

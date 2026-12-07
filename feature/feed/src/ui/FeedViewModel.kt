@@ -1,9 +1,13 @@
 package com.ranjan.somiq.feed.ui
 
 import androidx.lifecycle.viewModelScope
+import com.ranjan.somiq.core.data.local.AuthStateManager
 import com.ranjan.somiq.core.domain.PostUploadService
 import com.ranjan.somiq.core.presentation.error.toAppError
 import com.ranjan.somiq.core.presentation.viewmodel.BaseViewModel
+import com.ranjan.somiq.feed.data.cache.PostCacheEvent
+import com.ranjan.somiq.feed.domain.repository.FeedRepository
+import com.ranjan.somiq.feed.domain.usecase.DeletePostUseCase
 import com.ranjan.somiq.feed.domain.usecase.GetFeedPageUseCase
 import com.ranjan.somiq.feed.domain.usecase.GetStoriesUseCase
 import com.ranjan.somiq.feed.domain.usecase.ToggleBookmarkUseCase
@@ -21,6 +25,9 @@ class FeedViewModel(
     private val getStoriesUseCase: GetStoriesUseCase,
     private val toggleLikeUseCase: ToggleLikeUseCase,
     private val toggleBookmarkUseCase: ToggleBookmarkUseCase,
+    private val deletePostUseCase: DeletePostUseCase,
+    private val feedRepository: FeedRepository,
+    private val authStateManager: AuthStateManager,
     private val postUploadService: PostUploadService
 ) : BaseViewModel<Intent, Effect>() {
 
@@ -30,6 +37,33 @@ class FeedViewModel(
         handleIntent(Intent.LoadFeed)
         handleIntent(Intent.LoadStories)
         observeUploadState()
+        observeCurrentUser()
+        observePostEvents()
+    }
+    private fun observeCurrentUser() {
+        viewModelScope.launch {
+            authStateManager.userId.collect { uid ->
+                _uiState.update { it.copy(currentUserId = uid) }
+            }
+        }
+    }
+    private fun observePostEvents() {
+        viewModelScope.launch {
+            feedRepository.postEvents.collect { event ->
+                when (event) {
+                    is PostCacheEvent.Updated -> _uiState.update { state ->
+                        state.copy(
+                            posts = state.posts.map { if (it.id == event.post.id) event.post else it }
+                        )
+                    }
+                    is PostCacheEvent.Deleted -> _uiState.update { state ->
+                        state.copy(
+                            posts = state.posts.filterNot { it.id == event.postId }
+                        )
+                    }
+                }
+            }
+        }
     }
     private fun observeUploadState() {
         viewModelScope.launch {
@@ -53,7 +87,26 @@ class FeedViewModel(
                 is Intent.OnPostClick -> emitEffect(Effect.NavigateToPost(intent.postId))
                 is Intent.OnCommentClick -> emitEffect(Effect.NavigateToComments(intent.postId))
                 is Intent.OnShareClick -> emitEffect(Effect.ShowShareDialog(intent.postId))
-                is Intent.OnMoreClick -> emitEffect(Effect.ShowMoreOptions(intent.postId))
+                is Intent.OnMoreClick -> {
+                    val targetPost = uiState.value.posts.find { it.id == intent.postId }
+                    if (targetPost != null) {
+                        _uiState.update { it.copy(optionsPost = targetPost) }
+                    } else {
+                        emitEffect(Effect.ShowMoreOptions(intent.postId))
+                    }
+                }
+                is Intent.DismissPostOptions -> _uiState.update { it.copy(optionsPost = null) }
+                is Intent.OnEditPostClick -> {
+                    _uiState.update { it.copy(optionsPost = null) }
+                    emitEffect(Effect.NavigateToEditPost(intent.postId))
+                }
+                is Intent.RequestDeletePost -> _uiState.update {
+                    it.copy(optionsPost = null, deleteConfirmPostId = intent.postId)
+                }
+                is Intent.DismissDeleteConfirmation -> _uiState.update {
+                    it.copy(deleteConfirmPostId = null)
+                }
+                is Intent.ConfirmDeletePost -> deleteSelectedPost()
                 is Intent.OnUserClick -> emitEffect(Effect.NavigateToUser(intent.userId))
                 is Intent.OnStoryClick -> emitEffect(Effect.NavigateToStory(intent.storyId))
                 is Intent.OnCreatePostClick -> emitEffect(Effect.NavigateToCreatePost)
@@ -61,6 +114,7 @@ class FeedViewModel(
                 is Intent.OnChatClick -> emitEffect(Effect.NavigateToChat)
                 is Intent.OnAddStoryClick -> emitEffect(Effect.NavigateToCreateStory)
                 is Intent.ClearError -> _uiState.update {it.copy(error = null) }
+                is Intent.RetryUpload -> postUploadService.retryUpload()
                 is Intent.DismissUploadProgress -> postUploadService.cancelUpload()
                 is Intent.Retry -> {
                     _uiState.update {it.copy(error = null) }
@@ -68,6 +122,13 @@ class FeedViewModel(
                     loadStories()
                 }
             }
+        }
+    }
+    private suspend fun deleteSelectedPost() {
+        val postId = uiState.value.deleteConfirmPostId ?: return
+        _uiState.update { it.copy(deleteConfirmPostId = null) }
+        deletePostUseCase(postId).onFailure { error ->
+            showSnackbar(error.toAppError(FeedContract.ScreenError.DeletePostFailed))
         }
     }
     private suspend fun loadFeed() {

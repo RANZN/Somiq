@@ -6,4 +6,6 @@ enum class MediaType {
 
 interface MediaPicker {
     suspend fun pickMedia(type: MediaType): String?
+    suspend fun pickMultipleImages(maxCount: Int = 10): List<String> =
+        listOfNotNull(pickMedia(MediaType.IMAGE))
 }

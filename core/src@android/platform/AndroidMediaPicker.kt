@@ -3,6 +3,7 @@ package com.ranjan.somiq.core.platform
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -13,7 +14,9 @@ import kotlin.coroutines.resume
 class AndroidMediaPicker : MediaPicker {
 
     private var launcher: ActivityResultLauncher<String>? = null
+    private var multiImageLauncher: ActivityResultLauncher<PickVisualMediaRequest>? = null
     private var continuation: CancellableContinuation<String?>? = null
+    private var multiContinuation: CancellableContinuation<List<String>>? = null
 
     fun register(activity: ComponentActivity) {
         val l = activity.registerForActivityResult(
@@ -22,14 +25,26 @@ class AndroidMediaPicker : MediaPicker {
             continuation?.resume(uri?.toString())
             continuation = null
         }
+        val multi = activity.registerForActivityResult(
+            ActivityResultContracts.PickMultipleVisualMedia(10)
+        ) { uris: List<Uri> ->
+            multiContinuation?.resume(uris.map { it.toString() })
+            multiContinuation = null
+        }
         launcher = l
+        multiImageLauncher = multi
         activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onDestroy(owner: LifecycleOwner) {
                 if (launcher == l) {
                     launcher = null
                 }
+                if (multiImageLauncher == multi) {
+                    multiImageLauncher = null
+                }
                 continuation?.resume(null)
                 continuation = null
+                multiContinuation?.resume(emptyList())
+                multiContinuation = null
             }
         })
     }
@@ -59,5 +74,29 @@ class AndroidMediaPicker : MediaPicker {
         cont.invokeOnCancellation {
             continuation = null
         }
+    }
+
+    override suspend fun pickMultipleImages(maxCount: Int): List<String> {
+        if (maxCount <= 1) {
+            return listOfNotNull(pickMedia(MediaType.IMAGE))
+        }
+        val activeLauncher = multiImageLauncher ?: return listOfNotNull(pickMedia(MediaType.IMAGE))
+        return suspendCancellableCoroutine { cont ->
+            multiContinuation?.resume(emptyList())
+            multiContinuation = cont
+            try {
+                activeLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            } catch (_: Exception) {
+                multiContinuation = null
+                cont.resume(emptyList())
+                return@suspendCancellableCoroutine
+            }
+
+            cont.invokeOnCancellation {
+                multiContinuation = null
+            }
+        }.take(maxCount)
     }
 }

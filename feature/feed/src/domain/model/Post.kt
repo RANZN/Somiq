@@ -16,7 +16,10 @@ data class Post(
     val likesCount: Long,
     val bookmarksCount: Long,
     val isLiked: Boolean = false,
-    val isBookmarked: Boolean = false
+    val isBookmarked: Boolean = false,
+    val location: String? = null,
+    val tags: List<String> = emptyList(),
+    val commentsDisabled: Boolean = false,
 )
 
 @Stable

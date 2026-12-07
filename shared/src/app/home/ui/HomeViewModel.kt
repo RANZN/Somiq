@@ -5,6 +5,7 @@ import com.ranjan.somiq.app.home.ui.HomeContract.Effect.NavigateToComments
 import com.ranjan.somiq.app.home.ui.HomeContract.Effect.NavigateToConversation
 import com.ranjan.somiq.app.home.ui.HomeContract.Effect.NavigateToCreatePost
 import com.ranjan.somiq.app.home.ui.HomeContract.Effect.NavigateToCreateStory
+import com.ranjan.somiq.app.home.ui.HomeContract.Effect.NavigateToEditPost
 import com.ranjan.somiq.app.home.ui.HomeContract.Effect.NavigateToEditProfile
 import com.ranjan.somiq.app.home.ui.HomeContract.Effect.NavigateToFollowers
 import com.ranjan.somiq.app.home.ui.HomeContract.Effect.NavigateToFollowing
@@ -59,6 +60,7 @@ class HomeViewModel(
                 is Intent.NavigateToConversation -> emitEffect(NavigateToConversation(intent.userId))
                 Intent.NavigateToNotifications -> emitEffect(NavigateToNotifications)
                 Intent.CreatePost -> emitEffect(NavigateToCreatePost)
+                is Intent.NavigateToEditPost -> emitEffect(NavigateToEditPost(intent.postId))
                 Intent.NavigateToCreateStory -> emitEffect(NavigateToCreateStory)
                 Intent.NewChat -> emitEffect(NavigateToNewChat)
             }

@@ -25,6 +25,7 @@ fun HomeNavigationHost(
     onNavigateToConversation: (String) -> Unit = {},
     onNavigateToNotifications: () -> Unit = {},
     onNavigateToCreatePost: () -> Unit = {},
+    onNavigateToEditPost: (String) -> Unit = {},
     onNavigateToCreateStory: () -> Unit = {},
     navigateToSettings: () -> Unit = {},
 ) {
@@ -46,6 +47,7 @@ fun HomeNavigationHost(
             is HomeContract.Effect.NavigateToConversation -> onNavigateToConversation(effect.userId)
             HomeContract.Effect.NavigateToNotifications -> onNavigateToNotifications()
             HomeContract.Effect.NavigateToCreatePost -> onNavigateToCreatePost()
+            is HomeContract.Effect.NavigateToEditPost -> onNavigateToEditPost(effect.postId)
             HomeContract.Effect.NavigateToCreateStory -> onNavigateToCreateStory()
             HomeContract.Effect.NavigateToNewChat -> {}
         }

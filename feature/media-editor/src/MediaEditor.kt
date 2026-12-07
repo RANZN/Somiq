@@ -1,6 +1,11 @@
 package com.ranjan.somiq.mediaeditor
 
 /**
- * Placeholder for shared media editing (crop, draw, text on image/video).
- * Used by feature-content-creation (post, story, reel) and feature-chat.
+ * Shared media editing module (crop, rotate/flip, filters, color adjustments,
+ * freehand drawing, and text overlays with cross-platform image export).
+ *
+ * Primary entry points:
+ * - [MediaEditorDialog]
+ * - [MediaEditorScreen]
  */
+object MediaEditor

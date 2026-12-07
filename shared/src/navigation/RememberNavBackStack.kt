@@ -24,6 +24,7 @@ private fun PolymorphicModuleBuilder<NavKey>.homeNavKeys() {
     subclass(PostDetail::class, PostDetail.serializer())
     subclass(Notifications::class, Notifications.serializer())
     subclass(CreatePostScreen::class, CreatePostScreen.serializer())
+    subclass(EditPostScreen::class, EditPostScreen.serializer())
     subclass(CreateStoryScreen::class, CreateStoryScreen.serializer())
     subclass(StoryView::class, StoryView.serializer())
     subclass(Collections::class, Collections.serializer())

@@ -7,19 +7,24 @@ import com.ranjan.somiq.feed.data.mapper.*
 import com.ranjan.somiq.feed.domain.model.CreatePostRequest
 import com.ranjan.somiq.feed.domain.model.Post
 import com.ranjan.somiq.feed.domain.model.ToggleResponse
+import com.ranjan.somiq.feed.domain.model.UpdatePostRequest
 import com.ranjan.somiq.feed.domain.repository.FeedRepository
 import com.ranjan.somiq.feed.data.cache.InMemoryPostCache
+import com.ranjan.somiq.feed.data.cache.PostCacheEvent
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.delete
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import com.ranjan.somiq.core.util.currentTimeMillis
 
@@ -30,6 +35,7 @@ class FeedRepositoryImpl(
 
     override val myPostsFlow: StateFlow<List<Post>> = cache.myPostsFlow
     override val bookmarkedPostsFlow: StateFlow<List<Post>> = cache.bookmarkedPostsFlow
+    override val postEvents: SharedFlow<PostCacheEvent> = cache.postEvents
 
     override suspend fun getFeedPage(after: String?, limit: Int): Result<PaginationResult<Post>> {
         val url = buildString {
@@ -85,6 +91,8 @@ class FeedRepositoryImpl(
         )
     }
 
+    override suspend fun getCachedPost(postId: String): Post? = cache.getPost(postId)
+
     override suspend fun toggleLike(postId: String): Result<ToggleResponse> {
         return safeApiCall(
             apiCall = { httpClient.post("v1/posts/$postId/like") },
@@ -115,6 +123,15 @@ class FeedRepositoryImpl(
                         url = "v1/posts",
                         formData = formData {
                             append(key = "caption", value = request.caption)
+                            request.location?.takeIf { it.isNotBlank() }?.let { loc ->
+                                append(key = "location", value = loc)
+                            }
+                            if (request.tags.isNotEmpty()) {
+                                append(key = "tags", value = request.tags.joinToString(","))
+                            }
+                            if (request.commentsDisabled) {
+                                append(key = "commentsDisabled", value = "true")
+                            }
 
                             // Append all media files
                             request.media.forEachIndexed { index, byte ->
@@ -144,6 +161,31 @@ class FeedRepositoryImpl(
                 val createdPost = response.body<PostDto>().toDomain()
                 cache.addPostToMyPosts(createdPost)
                 createdPost
+            }
+        )
+    }
+
+    override suspend fun updatePost(postId: String, request: UpdatePostRequest): Result<Post> {
+        return safeApiCall(
+            apiCall = {
+                httpClient.patch("v1/posts/$postId") {
+                    contentType(ContentType.Application.Json)
+                    setBody(request.toDto())
+                }
+            },
+            onSuccess = { response ->
+                val updatedPost = response.body<PostDto>().toDomain()
+                cache.updatePost(updatedPost)
+                updatedPost
+            }
+        )
+    }
+
+    override suspend fun deletePost(postId: String): Result<Unit> {
+        return safeApiCall(
+            apiCall = { httpClient.delete("v1/posts/$postId") },
+            onSuccess = {
+                cache.removePost(postId)
             }
         )
     }

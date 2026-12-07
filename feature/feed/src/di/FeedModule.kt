@@ -3,6 +3,7 @@ package com.ranjan.somiq.feed.di
 import com.ranjan.somiq.feed.data.repository.FeedRepositoryImpl
 import com.ranjan.somiq.feed.domain.repository.FeedRepository
 import com.ranjan.somiq.feed.domain.usecase.CreatePostUseCase
+import com.ranjan.somiq.feed.domain.usecase.DeletePostUseCase
 import com.ranjan.somiq.feed.domain.usecase.GetFeedPageUseCase
 import com.ranjan.somiq.feed.domain.usecase.GetStoriesUseCase
 import com.ranjan.somiq.feed.domain.usecase.ToggleBookmarkUseCase
@@ -11,6 +12,7 @@ import com.ranjan.somiq.feed.domain.usecase.GetPostsByUserUseCase
 import com.ranjan.somiq.feed.domain.usecase.GetMyStoriesUseCase
 import com.ranjan.somiq.feed.domain.usecase.GetBookmarkedPostsUseCase
 import com.ranjan.somiq.feed.domain.usecase.GetPostUseCase
+import com.ranjan.somiq.feed.domain.usecase.UpdatePostUseCase
 import com.ranjan.somiq.feed.ui.FeedViewModel
 import com.ranjan.somiq.feed.ui.storyview.StoryViewViewModel
 import io.ktor.client.HttpClient
@@ -42,6 +44,8 @@ val feedModule = module {
     factoryOf(::ToggleLikeUseCase)
     factoryOf(::ToggleBookmarkUseCase)
     factoryOf(::CreatePostUseCase)
+    factoryOf(::UpdatePostUseCase)
+    factoryOf(::DeletePostUseCase)
     factoryOf(::GetPostsByUserUseCase)
     factoryOf(::GetMyStoriesUseCase)
     factoryOf(::GetBookmarkedPostsUseCase)

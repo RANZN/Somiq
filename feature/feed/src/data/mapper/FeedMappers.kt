@@ -26,7 +26,10 @@ fun PostDto.toDomain(): Post = Post(
     likesCount = likesCount,
     bookmarksCount = bookmarksCount,
     isLiked = isLiked,
-    isBookmarked = isBookmarked
+    isBookmarked = isBookmarked,
+    location = location,
+    tags = tags,
+    commentsDisabled = commentsDisabled,
 )
 
 fun StoryDto.toDomain(): Story = Story(
@@ -55,7 +58,18 @@ fun CreatePostRequest.toDto(): CreatePostRequestDto = CreatePostRequestDto(
             name = "media_$index.jpg",
             byte = bytes
         )
-    }
+    },
+    location = location,
+    tags = tags,
+    commentsDisabled = commentsDisabled,
+)
+
+fun UpdatePostRequest.toDto(): UpdatePostRequestDto = UpdatePostRequestDto(
+    caption = caption,
+    location = location,
+    tags = tags,
+    commentsDisabled = commentsDisabled,
+    mediaUrls = keepMediaUrls,
 )
 
 fun ToggleResponseDto.toDomain(): ToggleResponse = ToggleResponse(

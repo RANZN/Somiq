@@ -1,8 +1,8 @@
 package com.ranjan.somiq.createstory
 
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ranjan.somiq.core.presentation.util.collectEffects
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -15,14 +15,11 @@ fun CreateStoryScreenHost(
     viewModel.collectEffects { effect ->
         when (effect) {
             is CreateStoryContract.Effect.StorySuccess -> onBack()
+            is CreateStoryContract.Effect.NavigateBack -> onBack()
         }
     }
     CreateStoryScreen(
         state = state,
-        onPickImageClick = {
-            viewModel.handleIntent(CreateStoryContract.Intent.PickImage)
-        },
-        onPostClick = { viewModel.handleIntent(CreateStoryContract.Intent.Post) },
-        onBack = onBack
+        onIntent = viewModel::handleIntent,
     )
 }

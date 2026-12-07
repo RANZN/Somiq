@@ -61,7 +61,7 @@ fun PostItem(
         PostHeader(
             username = post.authorUsername ?: post.authorName,
             userAvatar = post.authorProfilePictureUrl,
-            location = "",
+            location = post.location,
             onUserClick = onUserClick,
             onMoreClick = onMoreClick
         )
@@ -241,7 +241,7 @@ private fun PostHeader(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                if (location != null) {
+                if (!location.isNullOrBlank()) {
                     Text(
                         text = location,
                         style = MaterialTheme.typography.bodySmall,

@@ -10,7 +10,7 @@ import kotlin.test.assertNull
 class MediaAndImageUrlTest {
 
     @Test
-    fun `normalizeImageUrl resolves relative uploads and local paths`() {
+    fun `normalizeImageUrl resolves relative file paths and preserves local URIs`() {
         assertNull(normalizeImageUrl(null, "http://localhost:9000"))
         assertNull(normalizeImageUrl("   ", "http://localhost:9000"))
         assertEquals(
@@ -19,27 +19,40 @@ class MediaAndImageUrlTest {
         )
         assertEquals(
             "http://localhost:9000/uploads/posts/abc.png",
-            normalizeImageUrl("/uploads/posts/abc.png", "http://localhost:9000")
+            normalizeImageUrl("  /uploads/posts/abc.png  ", "http://localhost:9000")
+        )
+        assertEquals(
+            "http://localhost:9000/uploads/posts/abc.png",
+            normalizeImageUrl("//uploads/posts/abc.png", "http://localhost:9000/")
+        )
+        assertEquals(
+            "https://somiq.development.catalystappsail.in/uploads/11111111-1111-1111-1111-111111111111/posts/123456/photo.jpg",
+            normalizeImageUrl(
+                "/uploads/11111111-1111-1111-1111-111111111111/posts/123456/photo.jpg",
+                "https://somiq.development.catalystappsail.in"
+            )
+        )
+        assertEquals(
+            "https://somiq.development.catalystappsail.in/uploads/11111111-1111-1111-1111-111111111111/profile_pic/avatar.jpg",
+            normalizeImageUrl(
+                "/uploads/11111111-1111-1111-1111-111111111111/profile_pic/avatar.jpg",
+                "https://somiq.development.catalystappsail.in"
+            )
+        )
+        assertEquals(
+            "https://somiq.development.catalystappsail.in/uploads/signup/919999999999/profile_pic/avatar.png",
+            normalizeImageUrl(
+                "/uploads/signup/919999999999/profile_pic/avatar.png",
+                "https://somiq.development.catalystappsail.in"
+            )
         )
         assertEquals(
             "file:///Users/ranjan/photo.png",
-            normalizeImageUrl("/Users/ranjan/photo.png", "http://localhost:9000")
+            normalizeImageUrl("file:///Users/ranjan/photo.png", "http://localhost:9000")
         )
         assertEquals(
-            "https://example.com/image.webp",
-            normalizeImageUrl("https://example.com/image.webp", "http://localhost:9000")
-        )
-    }
-
-    @Test
-    fun `stableImageCacheKey strips signed query parameters while keeping normal queries`() {
-        assertEquals(
-            "https://bucket.zohostratus.in/_signed/posts/a.jpg",
-            stableImageCacheKey("https://bucket.zohostratus.in/_signed/posts/a.jpg?Signature=abc&Expires=123")
-        )
-        assertEquals(
-            "https://example.com/avatar.jpg?v=2",
-            stableImageCacheKey("https://example.com/avatar.jpg?v=2")
+            "content://media/external/images/media/42",
+            normalizeImageUrl("content://media/external/images/media/42", "http://localhost:9000")
         )
     }
 

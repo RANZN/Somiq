@@ -1,6 +1,6 @@
 package com.ranjan.somiq.core.data.network
 
-import com.ranjan.somiq.core.consts.BASE_HOST
+import com.ranjan.somiq.core.consts.BASE_URL
 import io.ktor.client.*
 import io.ktor.client.network.sockets.*
 import io.ktor.client.plugins.*
@@ -14,6 +14,8 @@ import io.ktor.serialization.kotlinx.json.*
 import io.ktor.util.network.*
 import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
+
+private val baseUrl by lazy { Url(BASE_URL) }
 
 expect fun createHttpClient(shared: HttpClientConfig<*>.() -> Unit): HttpClient
 
@@ -40,19 +42,14 @@ fun HttpClientConfig<*>.setupCommonPlugins() {
 
     defaultRequest {
         url {
+            takeFrom(baseUrl)
             protocol = URLProtocol.HTTPS
-            host = BASE_HOST
         }
-        contentType(ContentType.Application.Json)
     }
 
     install(Logging) {
         logger = Logger.DEFAULT
         level = LogLevel.ALL
-
-        filter {
-            it.method == HttpMethod.Post
-        }
     }
 
     expectSuccess = false
@@ -113,14 +110,14 @@ fun provideAuthHttpClient(
 
             refreshTokens {
                 val requestHost = response.request.url.host
-                if (BASE_HOST != requestHost) return@refreshTokens null
+                if (baseUrl.host != requestHost) return@refreshTokens null
 
                 val newTokens =
                     tokenRefresher.tryRefresh(oldTokens?.refreshToken) ?: return@refreshTokens null
                 BearerTokens(newTokens.accessToken, newTokens.refreshToken)
             }
             sendWithoutRequest { request ->
-                request.url.host == BASE_HOST && request.url.protocol == URLProtocol.HTTPS
+                request.url.host == baseUrl.host && request.url.protocol == URLProtocol.HTTPS
             }
         }
     }

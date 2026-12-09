@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
-import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Precision
 import com.ranjan.somiq.core.di.LocalAppImageLoader
@@ -30,59 +29,71 @@ fun AppAsyncImage(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Fit,
-    placeholder: @Composable () -> Unit = {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(24.dp),
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-    },
-    error: @Composable () -> Unit = {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "📷",
-                style = MaterialTheme.typography.displayMedium
-            )
-        }
-    }
+    placeholder: @Composable () -> Unit = { DefaultImagePlaceholder() },
+    error: @Composable () -> Unit = { DefaultImageError() },
 ) {
     val resolvedUrl = remember(imageUrl) { normalizeImageUrl(imageUrl) }
-    if (resolvedUrl == null) {
-        Box(modifier = modifier) {
-            error()
-        }
-        return
-    }
-
     val context = LocalPlatformContext.current
-    val cacheKey = remember(resolvedUrl) { stableImageCacheKey(resolvedUrl) }
-    val request = remember(context, resolvedUrl, cacheKey) {
-        ImageRequest.Builder(context)
-            .data(resolvedUrl)
-            .memoryCacheKey(cacheKey)
-            .diskCacheKey(cacheKey)
-            .precision(Precision.INEXACT)
-            .build()
+    val imageLoader = LocalAppImageLoader.current
+    val request = remember(context, resolvedUrl) {
+        resolvedUrl?.let {
+            ImageRequest.Builder(context)
+                .data(it)
+                .precision(Precision.INEXACT)
+                .build()
+        }
+    }
+    var state by remember(resolvedUrl) {
+        mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty)
     }
 
     Box(modifier = modifier) {
-        SubcomposeAsyncImage(
-            model = request,
-            imageLoader = LocalAppImageLoader.current,
-            contentDescription = contentDescription,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = contentScale,
-            loading = { placeholder() },
-            error = { error() }
+        if (request == null) {
+            error()
+        } else {
+            AsyncImage(
+                model = request,
+                imageLoader = imageLoader,
+                contentDescription = contentDescription,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = contentScale,
+                onState = { state = it },
+            )
+
+            when (state) {
+                is AsyncImagePainter.State.Loading -> placeholder()
+                is AsyncImagePainter.State.Error -> error()
+                is AsyncImagePainter.State.Empty,
+                is AsyncImagePainter.State.Success -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun DefaultImagePlaceholder() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(24.dp),
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
+
+@Composable
+private fun DefaultImageError() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "📷",
+            style = MaterialTheme.typography.displayMedium,
         )
     }
 }

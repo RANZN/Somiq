@@ -4,6 +4,7 @@ import com.ranjan.somiq.core.domain.common.model.PaginationResult
 import com.ranjan.somiq.feed.data.cache.PostCacheEvent
 import com.ranjan.somiq.feed.domain.model.CreatePostRequest
 import com.ranjan.somiq.feed.domain.model.Post
+import com.ranjan.somiq.feed.domain.model.PostLiker
 import com.ranjan.somiq.feed.domain.model.ToggleResponse
 import com.ranjan.somiq.feed.domain.model.UpdatePostRequest
 import kotlinx.coroutines.flow.SharedFlow
@@ -25,4 +26,5 @@ interface FeedRepository {
     suspend fun uploadImage(imageBytes: ByteArray, fileName: String): Result<String>
     suspend fun toggleLike(postId: String): Result<ToggleResponse>
     suspend fun toggleBookmark(postId: String): Result<ToggleResponse>
+    suspend fun getPostLikes(postId: String): Result<List<PostLiker>>
 }

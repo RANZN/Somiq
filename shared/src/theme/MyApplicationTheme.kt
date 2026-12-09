@@ -10,6 +10,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -19,51 +20,69 @@ fun MyApplicationTheme(
 ) {
     val colors = if (darkTheme) {
         darkColorScheme(
-            primary = SomiqGold,
-            onPrimary = Color.Black,
-            primaryContainer = Color(0xFF2D2A36),
-            secondary = SomiqLavender,
-            tertiary = SomiqCoral,
-            surface = Color(0xFF1C1B1F),
-            surfaceVariant = Color(0xFF2D2A36),
+            primary = SomiqRose,
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFF331823),
+            onPrimaryContainer = Color(0xFFFFD9E0),
+            secondary = SomiqIndigoLight,
+            onSecondary = Color.Black,
+            secondaryContainer = Color(0xFF232742),
+            tertiary = SomiqGold,
+            background = SomiqDarkBackground,
+            onBackground = SomiqDarkOnSurface,
+            surface = SomiqDarkSurface,
+            onSurface = SomiqDarkOnSurface,
+            surfaceVariant = SomiqDarkSurfaceVariant,
+            onSurfaceVariant = SomiqDarkOnSurfaceMuted,
+            outline = SomiqDarkOutline,
+            outlineVariant = SomiqDarkOutline,
+            error = Color(0xFFFF5C77),
         )
     } else {
         lightColorScheme(
-            primary = SomiqGold,
-            onPrimary = Color.Black,
-            primaryContainer = Color(0xFFFFF4D6),
-            secondary = SomiqLavender,
-            tertiary = SomiqCoral,
-            surface = Color.White,
-            surfaceVariant = SomiqSurfaceVariantSoft,
-            outlineVariant = Color(0xFFE8E5ED),
+            primary = SomiqRose,
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFFFE5EA),
+            onPrimaryContainer = Color(0xFF5C0018),
+            secondary = SomiqIndigo,
+            onSecondary = Color.White,
+            secondaryContainer = Color(0xFFE8EAFF),
+            tertiary = SomiqGold,
+            background = SomiqLightBackground,
+            onBackground = SomiqLightOnSurface,
+            surface = SomiqLightSurface,
+            onSurface = SomiqLightOnSurface,
+            surfaceVariant = SomiqLightSurfaceVariant,
+            onSurfaceVariant = SomiqLightOnSurfaceMuted,
+            outline = SomiqLightOutline,
+            outlineVariant = SomiqLightOutline,
+            error = Color(0xFFE11D48),
         )
     }
-    // Font resources should be provided by the app module
-    // For now, using default font family
+
     val fontFamily = FontFamily.Default
     val defaultTypography = Typography()
     val typography = Typography(
         displayLarge = defaultTypography.displayLarge.copy(fontFamily = fontFamily),
         displayMedium = defaultTypography.displayMedium.copy(fontFamily = fontFamily),
         displaySmall = defaultTypography.displaySmall.copy(fontFamily = fontFamily),
-        headlineLarge = defaultTypography.headlineLarge.copy(fontFamily = fontFamily),
-        headlineMedium = defaultTypography.headlineMedium.copy(fontFamily = fontFamily),
-        headlineSmall = defaultTypography.headlineSmall.copy(fontFamily = fontFamily),
-        titleLarge = defaultTypography.titleLarge.copy(fontFamily = fontFamily),
-        titleMedium = defaultTypography.titleMedium.copy(fontFamily = fontFamily),
-        titleSmall = defaultTypography.titleSmall.copy(fontFamily = fontFamily),
+        headlineLarge = defaultTypography.headlineLarge.copy(fontFamily = fontFamily, fontWeight = FontWeight.Bold),
+        headlineMedium = defaultTypography.headlineMedium.copy(fontFamily = fontFamily, fontWeight = FontWeight.Bold),
+        headlineSmall = defaultTypography.headlineSmall.copy(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold),
+        titleLarge = defaultTypography.titleLarge.copy(fontFamily = fontFamily, fontWeight = FontWeight.Bold),
+        titleMedium = defaultTypography.titleMedium.copy(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold),
+        titleSmall = defaultTypography.titleSmall.copy(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold),
         bodyLarge = defaultTypography.bodyLarge.copy(fontFamily = fontFamily),
         bodyMedium = defaultTypography.bodyMedium.copy(fontFamily = fontFamily),
         bodySmall = defaultTypography.bodySmall.copy(fontFamily = fontFamily),
-        labelLarge = defaultTypography.labelLarge.copy(fontFamily = fontFamily),
-        labelMedium = defaultTypography.labelMedium.copy(fontFamily = fontFamily),
+        labelLarge = defaultTypography.labelLarge.copy(fontFamily = fontFamily, fontWeight = FontWeight.SemiBold),
+        labelMedium = defaultTypography.labelMedium.copy(fontFamily = fontFamily, fontWeight = FontWeight.Medium),
         labelSmall = defaultTypography.labelSmall.copy(fontFamily = fontFamily),
     )
     val shapes = Shapes(
-        small = RoundedCornerShape(12.dp),
-        medium = RoundedCornerShape(20.dp),
-        large = RoundedCornerShape(28.dp)
+        small = RoundedCornerShape(10.dp),
+        medium = RoundedCornerShape(16.dp),
+        large = RoundedCornerShape(24.dp)
     )
 
     MaterialTheme(

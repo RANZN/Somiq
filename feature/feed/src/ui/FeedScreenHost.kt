@@ -2,7 +2,7 @@ package com.ranjan.somiq.feed.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -13,6 +13,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -66,8 +67,8 @@ fun FeedScreenHost(
                     title = {
                         Text(
                             text = stringResource(Res.string.updates),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.headlineSmall.copy(letterSpacing = (-0.5).sp),
+                            fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                     },
@@ -78,7 +79,7 @@ fun FeedScreenHost(
                     actions = {
                         IconButton(onClick = onNavigateToNotifications) {
                             Icon(
-                                imageVector = Icons.Default.Favorite,
+                                imageVector = Icons.Outlined.FavoriteBorder,
                                 contentDescription = "Notifications",
                                 tint = MaterialTheme.colorScheme.onSurface,
                             )
@@ -88,7 +89,9 @@ fun FeedScreenHost(
             },
             fab = {
                 FloatingActionButton(
-                    onClick = onCreatePost
+                    onClick = onCreatePost,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                 ) {
                     Icon(Icons.Default.Add, contentDescription = "Create post")
                 }

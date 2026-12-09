@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 sealed interface PostCacheEvent {
+    data class Created(val post: Post) : PostCacheEvent
     data class Updated(val post: Post) : PostCacheEvent
     data class Deleted(val postId: String) : PostCacheEvent
 }
@@ -57,8 +58,9 @@ class InMemoryPostCache {
     suspend fun addPostToMyPosts(post: Post) {
         mutex.withLock {
             postsMap[post.id] = post
-            _myPostsFlow.update { current -> listOf(post) + current }
+            _myPostsFlow.update { current -> listOf(post) + current.filterNot { it.id == post.id } }
         }
+        _postEvents.tryEmit(PostCacheEvent.Created(post))
     }
 
     suspend fun updatePost(post: Post) {

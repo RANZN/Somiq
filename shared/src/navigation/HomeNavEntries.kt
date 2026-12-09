@@ -136,6 +136,7 @@ fun EntryProviderScope<NavKey>.homeEntries(backStack: NavBackStack<NavKey>) {
             postId = key.postId,
             onBackClick = { backStack.removeLastOrNull() },
             onNavigateToEditPost = { postId -> backStack.add(EditPostScreen(postId)) },
+            onNavigateToUser = { userId -> backStack.add(Profile(userId)) },
         )
     }
 

@@ -1,4 +1,4 @@
-package com.ranjan.somiq.app.postDetail.data.model
+package com.ranjan.somiq.feed.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable

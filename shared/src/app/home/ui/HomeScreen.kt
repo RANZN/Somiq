@@ -77,6 +77,7 @@ fun HomeScreen(
                 .padding(padding),
             state = pagerState,
             beyondViewportPageCount = HomeTab.items.lastIndex,
+            userScrollEnabled = false,
         ) { page ->
             when (HomeTab.fromIndex(page)) {
                 HomeTab.ChatLists -> {

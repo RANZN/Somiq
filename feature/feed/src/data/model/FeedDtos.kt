@@ -103,3 +103,12 @@ data class ToggleResponseDto(
     val likesCount: Long,
     val bookmarksCount: Long
 )
+
+@Serializable
+data class PostLikerDto(
+    val userId: String,
+    val name: String,
+    val username: String? = null,
+    val profilePictureUrl: String? = null,
+    val bio: String? = null,
+)

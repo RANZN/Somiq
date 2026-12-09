@@ -1,11 +1,11 @@
-package com.ranjan.somiq.app.postDetail.data.repository
+package com.ranjan.somiq.feed.data.repository
 
 import com.ranjan.somiq.core.data.network.safeApiCall
 import com.ranjan.somiq.core.domain.common.model.PaginationResult
-import com.ranjan.somiq.app.postDetail.data.model.CommentResponse
-import com.ranjan.somiq.app.postDetail.data.model.CreateCommentRequest
-import com.ranjan.somiq.app.postDetail.data.model.UpdateCommentRequest
-import com.ranjan.somiq.app.postDetail.domain.repository.CommentRepository
+import com.ranjan.somiq.feed.data.model.CommentResponse
+import com.ranjan.somiq.feed.data.model.CreateCommentRequest
+import com.ranjan.somiq.feed.data.model.UpdateCommentRequest
+import com.ranjan.somiq.feed.domain.repository.CommentRepository
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
@@ -44,7 +44,7 @@ class CommentRepositoryImpl(
             if (isNotEmpty()) append("&")
             append("limit=$limit")
         }
-        
+
         return safeApiCall(
             apiCall = { httpClient.get("v1/comments?$queryParams") },
             onSuccess = { response -> response.body<PaginationResult<CommentResponse>>().data }
@@ -64,7 +64,7 @@ class CommentRepositoryImpl(
                 append("reelId=$reelId")
             }
         }
-        
+
         val request = CreateCommentRequest(content, parentCommentId)
         return safeApiCall(
             apiCall = {

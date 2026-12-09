@@ -13,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,12 +25,15 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+
+private val SuccessBorderColor = Color(0xFF22C55E)
 
 @Composable
 fun CustomTextField(
@@ -39,6 +43,7 @@ fun CustomTextField(
     onFocusChanged: ((FocusState) -> Unit)? = null,
     placeholder: String,
     isError: Boolean = false,
+    isSuccess: Boolean = false,
     errorMessage: String? = "",
     leadingImageVector: ImageVector? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
@@ -47,6 +52,14 @@ fun CustomTextField(
     val shape = MaterialTheme.shapes.large
     val isPassword = remember { keyboardOptions.keyboardType == KeyboardType.Password }
     var isPasswordVisible by remember { mutableStateOf(false) }
+    val colors = if (!isError && isSuccess) {
+        OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = SuccessBorderColor,
+            unfocusedBorderColor = SuccessBorderColor,
+        )
+    } else {
+        OutlinedTextFieldDefaults.colors()
+    }
     Column(
         modifier = modifier
     ) {
@@ -61,6 +74,7 @@ fun CustomTextField(
                 Text(text = placeholder, maxLines = 1)
             },
             shape = shape,
+            colors = colors,
             isError = isError,
             leadingIcon = leadingImageVector?.let {
                 { Icon(imageVector = it, contentDescription = null) }

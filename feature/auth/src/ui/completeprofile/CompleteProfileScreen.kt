@@ -90,6 +90,7 @@ fun CompleteProfileScreen(
         val userIdError by remember(uiState.error) {
             derivedStateOf { uiState.error.find { it is UiState.Error.UserId } }
         }
+        val isUserIdAvailable = uiState.userIdAvailable == true && userIdError == null
         CustomTextField(
             value = uiState.userId,
             onValueChange = { intent(Intent.OnUserIdChange(it)) },
@@ -97,6 +98,7 @@ fun CompleteProfileScreen(
             placeholder = "Username (unique)",
             leadingImageVector = Icons.Outlined.Person,
             isError = userIdError != null,
+            isSuccess = isUserIdAvailable,
             errorMessage = userIdError?.getMessage()?.asString(),
             keyboardOptions = KeyboardOptions(
                 autoCorrectEnabled = false,
@@ -107,21 +109,11 @@ fun CompleteProfileScreen(
                 .fillMaxWidth()
                 .semantics { contentType = ContentType.NewUsername },
         )
-        when {
-            uiState.isCheckingUserId -> Text(
+        if (uiState.isCheckingUserId) {
+            Text(
                 text = "Checking username…",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            uiState.userIdAvailable == true -> Text(
-                text = "Username available",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            uiState.userIdAvailable == false -> Text(
-                text = "Username not available",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
             )
         }
 

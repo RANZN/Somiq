@@ -6,7 +6,6 @@ dependencies:
   - //core
   - //feature/feed
   - //feature/media-editor
-  - $compose.ui
   - $libs.runtime
   - $libs.foundation
   - $libs.material3

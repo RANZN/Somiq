@@ -163,7 +163,12 @@ class CompleteProfileViewModel(
             val uploadResult = uploadProfilePictureUseCase(
                 signupToken = signupToken,
                 imageBytes = bytes,
-                fileName = "profile_${currentTimeMillis()}.jpg"
+                fileName = com.ranjan.somiq.core.util.buildUploadFileName(
+                    prefix = "profile",
+                    timestampMs = currentTimeMillis(),
+                    sourceUri = localImageUri,
+                    bytes = bytes,
+                )
             )
             uploadResult.fold(
                 onSuccess = { serverUrl ->

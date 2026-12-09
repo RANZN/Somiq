@@ -1,4 +1,5 @@
 *.iml
+.idea/
 .kotlin
 build/
 .DS_Store

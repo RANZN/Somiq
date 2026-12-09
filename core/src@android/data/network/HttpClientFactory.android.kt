@@ -21,3 +21,9 @@ actual fun createHttpClient(shared: HttpClientConfig<*>.() -> Unit): HttpClient 
         shared()
     }
 }
+
+actual fun createRawHttpClient(shared: HttpClientConfig<*>.() -> Unit): HttpClient {
+    return HttpClient(OkHttp) {
+        shared()
+    }
+}

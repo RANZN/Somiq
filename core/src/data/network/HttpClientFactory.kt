@@ -17,6 +17,8 @@ import kotlinx.serialization.json.Json
 
 expect fun createHttpClient(shared: HttpClientConfig<*>.() -> Unit): HttpClient
 
+expect fun createRawHttpClient(shared: HttpClientConfig<*>.() -> Unit): HttpClient
+
 fun createBaseHttpClient(
     config: HttpClientConfig<*>.() -> Unit = {}
 ): HttpClient = createHttpClient {
@@ -41,7 +43,7 @@ fun HttpClientConfig<*>.setupCommonPlugins() {
             protocol = URLProtocol.HTTPS
             host = BASE_HOST
         }
-        contentType(ContentType.Application.Json) // default Content-Type
+        contentType(ContentType.Application.Json)
     }
 
     install(Logging) {
@@ -80,6 +82,21 @@ fun HttpClientConfig<*>.setupCommonPlugins() {
 
 fun provideNonAuthHttpClient(): HttpClient = createBaseHttpClient()
 
+/**
+ * Dedicated HttpClient for image loading (Coil).
+ * Omits ContentNegotiation, API defaultRequest base URL, Bearer Auth, full-body Logging,
+ * and ApiException validators so CDN/Stratus signed redirects work cleanly and errors surface to Coil.
+ */
+fun provideImageHttpClient(): HttpClient = createRawHttpClient {
+    followRedirects = true
+    expectSuccess = false
+    install(HttpTimeout) {
+        connectTimeoutMillis = 15_000
+        requestTimeoutMillis = 30_000
+        socketTimeoutMillis = 30_000
+    }
+}
+
 fun provideAuthHttpClient(
     tokenProvider: TokenProvider,
     tokenRefresher: TokenRefresher
@@ -98,7 +115,8 @@ fun provideAuthHttpClient(
                 val requestHost = response.request.url.host
                 if (BASE_HOST != requestHost) return@refreshTokens null
 
-                val newTokens = tokenRefresher.tryRefresh(oldTokens?.refreshToken) ?: return@refreshTokens null
+                val newTokens =
+                    tokenRefresher.tryRefresh(oldTokens?.refreshToken) ?: return@refreshTokens null
                 BearerTokens(newTokens.accessToken, newTokens.refreshToken)
             }
             sendWithoutRequest { request ->

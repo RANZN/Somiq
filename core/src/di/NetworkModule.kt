@@ -14,6 +14,7 @@ import com.ranjan.somiq.core.data.network.TokenProviderImpl
 import com.ranjan.somiq.core.data.network.TokenRefresher
 import com.ranjan.somiq.core.data.network.TokenRefresherImpl
 import com.ranjan.somiq.core.data.network.provideAuthHttpClient
+import com.ranjan.somiq.core.data.network.provideImageHttpClient
 import com.ranjan.somiq.core.data.network.provideNonAuthHttpClient
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +26,7 @@ import org.koin.dsl.bind
 import org.koin.dsl.module
 
 val NonAuthClient = named("nonAuthClient")
+val ImageClient = named("imageClient")
 
 val networkModule = module {
     single<CoroutineScope> { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
@@ -55,9 +57,13 @@ val networkModule = module {
         )
     }
 
+    single<HttpClient>(ImageClient) {
+        provideImageHttpClient()
+    }
+
     single {
         AppImageLoaderFactory(
-            httpClient = get()
+            httpClient = get(ImageClient)
         )
     }
 }

@@ -4,3 +4,4 @@ package com.ranjan.somiq.core.consts
 //const val BASE_URL = "http://localhost:8080"
 
 const val BASE_HOST = "somiq.development.catalystappsail.in"
+const val BASE_URL = "https://$BASE_HOST"

@@ -2,14 +2,14 @@ name: Unit Tests
 
 on:
   pull_request:
-    branches:
-      - master
   push:
     branches:
       - master
+  merge_group:
+  workflow_dispatch:
 
 concurrency:
-  group: unit-tests-${{ github.ref }}
+  group: unit-tests-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,6 +31,7 @@ jobs:
         with:
           path: |
             ~/.cache/JetBrains
+            ~/.cache/Amper
             ~/.m2
             ~/.gradle
           key: kotlin-toolchain-${{ runner.os }}-${{ hashFiles('kotlin', 'libs.versions.toml', 'project.yaml', '**/module.yaml') }}
@@ -38,4 +39,6 @@ jobs:
             kotlin-toolchain-${{ runner.os }}-
 
       - name: Run all JVM unit tests
+        env:
+          KOTLIN_CLI_NO_WELCOME_BANNER: "1"
         run: ./kotlin test -p jvm

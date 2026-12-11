@@ -413,6 +413,10 @@ To add a new screen route:
 ## 10. Networking, Images & Platform Utilities
 
 - **Relative API Paths**: `HttpClientFactory` configures `defaultRequest` with `BASE_URL` (`core/src/consts/Constants.kt`) over HTTPS. Repositories pass relative paths such as `httpClient.get("v1/posts")` or `nonAuthHttpClient.post("auth/verify-otp")`.
+- **Normalized State & Cross-Screen Sync (`EntityStore` & `CachePolicy`)**:
+  - `core/src/domain/sync/EntityStore.kt` provides a generic normalized `(ID -> Entity)` + ordered-collection store with TTL checks (`getOrFetch`, `getListOrFetch`) and race-free layered `PendingMutation<T>` optimistic transactions (`runOptimistic`).
+  - `core/src/domain/sync/CachePolicy.kt` (`CacheOnly`, `CacheFirst(maxAge)`, `NetworkOnly`) lets repositories reuse fresh cached data on new loads and reserve network fetches for stale or explicit refresh flows.
+  - Singleton repositories (`FeedRepositoryImpl`, `CommentRepositoryImpl`) own `EntityStore` instances directly and expose `Flow` / `EntityEvent` streams through use cases (`GetPostUseCase`, `GetPostsByUserUseCase`, `GetBookmarkedPostsUseCase`, `GetCommentsUseCase`) so optimistic updates and server confirmations stay synced across screens with zero wrapper boilerplate.
 - **Image Rendering**: Use `AppAsyncImage` (`core/src/presentation/component/AppAsyncImage.kt`) with `ImageUrlUtils` normalization rather than raw `AsyncImage`.
 - **Media Picking & Uploads**: Inject `MediaPicker` (`core/src/platform/MediaPicker.kt`) into ViewModels, read bytes with `readUriToBytes(uri)`, and generate upload filenames/MIME metadata via `buildUploadFileName`, `inferImageContentType`, `inferImageExtension`, and `mimeTypeForImageExtension` (`core/src/util/MediaMimeUtils.kt`).
 

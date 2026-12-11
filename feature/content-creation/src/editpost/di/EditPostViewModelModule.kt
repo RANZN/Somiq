@@ -8,7 +8,6 @@ val editPostViewModelModule = module {
     viewModel { parameters ->
         EditPostViewModel(
             postId = parameters.get(),
-            feedRepository = get(),
             getPostUseCase = get(),
             updatePostUseCase = get(),
             deletePostUseCase = get(),

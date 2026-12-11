@@ -19,7 +19,7 @@
 |------|-------------|
 | [`core`](./core) | Shared infrastructure: Ktor HTTP clients, `safeApiCall`, token/device storage, `BaseViewModel`, `AppError`/`UiText`, `LocalSnackbar`/`collectEffects`, Coil `AppImageLoaderFactory`, `MediaPicker`, and common UI components. |
 | [`feature/auth`](./feature/auth) | Unified phone → OTP onboarding, device-bound sessions, and profile completion with username availability checks and avatar upload. |
-| [`feature/feed`](./feature/feed) | Cursor-paginated home feed, stories strip & story viewer, comments/likes bottom sheets, and `InMemoryPostCache`. |
+| [`feature/feed`](./feature/feed) | Cursor-paginated home feed, stories strip & story viewer, comments/likes bottom sheets, and `EntityStore`-backed cross-screen sync. |
 | [`feature/content-creation`](./feature/content-creation) | Multi-image post creation, background `PostUploadManager`, post editing/deletion, and story creation. |
 | [`feature/media-editor`](./feature/media-editor) | Nondestructive cross-platform image editor (crop/rotate/flip, filters, color adjustments, draw strokes, text overlays). |
 | [`feature/profile`](./feature/profile) | Own and user profiles with parallel collection loading and live cache sync. |

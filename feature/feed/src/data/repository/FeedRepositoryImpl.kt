@@ -2,16 +2,21 @@ package com.ranjan.somiq.feed.data.repository
 
 import com.ranjan.somiq.core.data.network.safeApiCall
 import com.ranjan.somiq.core.domain.common.model.PaginationResult
-import com.ranjan.somiq.feed.data.model.*
+import com.ranjan.somiq.core.domain.sync.CachePolicy
+import com.ranjan.somiq.core.domain.sync.EntityEvent
+import com.ranjan.somiq.core.domain.sync.EntityStore
+import com.ranjan.somiq.core.util.currentTimeMillis
+import com.ranjan.somiq.core.util.inferImageContentType
+import com.ranjan.somiq.core.util.inferImageExtension
+import com.ranjan.somiq.core.util.mimeTypeForImageExtension
 import com.ranjan.somiq.feed.data.mapper.*
+import com.ranjan.somiq.feed.data.model.*
 import com.ranjan.somiq.feed.domain.model.CreatePostRequest
 import com.ranjan.somiq.feed.domain.model.Post
 import com.ranjan.somiq.feed.domain.model.PostLiker
 import com.ranjan.somiq.feed.domain.model.ToggleResponse
 import com.ranjan.somiq.feed.domain.model.UpdatePostRequest
 import com.ranjan.somiq.feed.domain.repository.FeedRepository
-import com.ranjan.somiq.feed.data.cache.InMemoryPostCache
-import com.ranjan.somiq.feed.data.cache.PostCacheEvent
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
@@ -25,21 +30,20 @@ import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.StateFlow
-import com.ranjan.somiq.core.util.currentTimeMillis
-import com.ranjan.somiq.core.util.inferImageContentType
-import com.ranjan.somiq.core.util.inferImageExtension
-import com.ranjan.somiq.core.util.mimeTypeForImageExtension
 
 class FeedRepositoryImpl(
     private val httpClient: HttpClient,
-    private val cache: InMemoryPostCache
+    private val postStore: EntityStore<String, Post> = EntityStore(),
+    private val likersStore: EntityStore<String, List<PostLiker>> = EntityStore(),
 ) : FeedRepository {
 
-    override val myPostsFlow: StateFlow<List<Post>> = cache.myPostsFlow
-    override val bookmarkedPostsFlow: StateFlow<List<Post>> = cache.bookmarkedPostsFlow
-    override val postEvents: SharedFlow<PostCacheEvent> = cache.postEvents
+    override val bookmarkedPostsFlow: Flow<List<Post>> = postStore.observeList(BOOKMARKS_KEY)
+    override val postEvents: SharedFlow<EntityEvent<String, Post>> = postStore.events
+
+    override fun observePost(postId: String): Flow<Post?> = postStore.observe(postId)
+    override fun observeUserPosts(userId: String): Flow<List<Post>> = postStore.observeList(userKey(userId))
 
     override suspend fun getFeedPage(after: String?, limit: Int): Result<PaginationResult<Post>> {
         val url = buildString {
@@ -51,76 +55,89 @@ class FeedRepositoryImpl(
             onSuccess = { response ->
                 val dtoResult = response.body<PaginationResult<PostDto>>()
                 val posts = dtoResult.data.map { it.toDomain() }
-                cache.cachePosts(posts)
-                PaginationResult(
-                    data = posts,
-                    nextCursor = dtoResult.nextCursor
-                )
+                postStore.upsertAll(posts.map { it.id to it })
+                PaginationResult(data = posts, nextCursor = dtoResult.nextCursor)
             }
         )
     }
 
-    override suspend fun getPostsByUser(userId: String): Result<List<Post>> {
-        return safeApiCall(
-            apiCall = { httpClient.get("v1/posts?authorId=$userId") },
-            onSuccess = { response ->
-                val posts = response.body<PaginationResult<PostDto>>().data.map { it.toDomain() }
-                cache.cachePosts(posts)
-                cache.setMyPosts(posts)
-                posts
-            }
-        )
-    }
+    override suspend fun getPostsByUser(userId: String, policy: CachePolicy): Result<List<Post>> =
+        postStore.getListOrFetch(userKey(userId), policy, Post::id) {
+            safeApiCall(
+                apiCall = { httpClient.get("v1/posts?authorId=$userId") },
+                onSuccess = { it.body<PaginationResult<PostDto>>().data.map { dto -> dto.toDomain() } }
+            )
+        }
 
-    override suspend fun getBookmarkedPosts(): Result<List<Post>> {
-        return safeApiCall(
-            apiCall = { httpClient.get("v1/posts/bookmarks") },
-            onSuccess = { response ->
-                val posts = response.body<PaginationResult<PostDto>>().data.map { it.toDomain() }
-                cache.cachePosts(posts)
-                cache.setBookmarkedPosts(posts)
-                posts
-            }
-        )
-    }
+    override suspend fun getBookmarkedPosts(policy: CachePolicy): Result<List<Post>> =
+        postStore.getListOrFetch(BOOKMARKS_KEY, policy, Post::id) {
+            safeApiCall(
+                apiCall = { httpClient.get("v1/posts/bookmarks") },
+                onSuccess = { it.body<PaginationResult<PostDto>>().data.map { dto -> dto.toDomain() } }
+            )
+        }
 
-    override suspend fun getPost(postId: String): Result<Post> {
-        return safeApiCall(
-            apiCall = { httpClient.get("v1/posts/$postId") },
-            onSuccess = { response ->
-                val post = response.body<PostDto>().toDomain()
-                cache.cachePost(post)
-                post
-            }
-        )
-    }
-
-    override suspend fun getCachedPost(postId: String): Post? = cache.getPost(postId)
+    override suspend fun getPost(postId: String, policy: CachePolicy): Result<Post> =
+        postStore.getOrFetch(postId, policy) {
+            safeApiCall(
+                apiCall = { httpClient.get("v1/posts/$postId") },
+                onSuccess = { it.body<PostDto>().toDomain() }
+            )
+        }
 
     override suspend fun toggleLike(postId: String): Result<ToggleResponse> {
-        return safeApiCall(
-            apiCall = { httpClient.post("v1/posts/$postId/like") },
-            onSuccess = { response ->
-                val toggleResult = response.body<ToggleResponseDto>().toDomain()
-                cache.updateLikeStatus(postId, toggleResult.isLiked, toggleResult.likesCount)
-                toggleResult
-            }
+        likersStore.delete(postId)
+        return postStore.runOptimistic(
+            id = postId,
+            transform = { post ->
+                val nextLiked = !post.isLiked
+                post.copy(
+                    isLiked = nextLiked,
+                    likesCount = (post.likesCount + if (nextLiked) 1L else -1L).coerceAtLeast(0L),
+                )
+            },
+            block = {
+                safeApiCall(
+                    apiCall = { httpClient.post("v1/posts/$postId/like") },
+                    onSuccess = { it.body<ToggleResponseDto>().toDomain() }
+                )
+            },
+            commit = { confirmed, response ->
+                confirmed.copy(isLiked = response.isLiked, likesCount = response.likesCount)
+            },
         )
     }
 
-    override suspend fun toggleBookmark(postId: String): Result<ToggleResponse> {
-        return safeApiCall(
-            apiCall = { httpClient.post("v1/posts/$postId/bookmark") },
-            onSuccess = { response ->
-                val toggleResult = response.body<ToggleResponseDto>().toDomain()
-                cache.updateBookmarkStatus(postId, toggleResult.isBookmarked, toggleResult.bookmarksCount)
-                toggleResult
-            }
+    override suspend fun toggleBookmark(postId: String): Result<ToggleResponse> =
+        postStore.runOptimistic(
+            id = postId,
+            transform = { post ->
+                val nextBookmarked = !post.isBookmarked
+                post.copy(
+                    isBookmarked = nextBookmarked,
+                    bookmarksCount = (post.bookmarksCount + if (nextBookmarked) 1L else -1L).coerceAtLeast(0L),
+                )
+            },
+            block = {
+                safeApiCall(
+                    apiCall = { httpClient.post("v1/posts/$postId/bookmark") },
+                    onSuccess = { it.body<ToggleResponseDto>().toDomain() }
+                )
+            },
+            commit = { confirmed, response ->
+                confirmed.copy(isBookmarked = response.isBookmarked, bookmarksCount = response.bookmarksCount)
+            },
+            onAfterChange = { effective ->
+                if (effective?.isBookmarked == true) {
+                    addToCollection(BOOKMARKS_KEY, postId)
+                } else {
+                    removeFromCollection(BOOKMARKS_KEY, postId)
+                }
+            },
         )
-    }
 
-    override suspend fun createPost(request: CreatePostRequest): Result<Post> {
-        return safeApiCall(
+    override suspend fun createPost(request: CreatePostRequest): Result<Post> =
+        safeApiCall(
             apiCall = {
                 if (request.media.isNotEmpty()) {
                     httpClient.submitFormWithBinaryData(
@@ -136,8 +153,6 @@ class FeedRepositoryImpl(
                             if (request.commentsDisabled) {
                                 append(key = "commentsDisabled", value = "true")
                             }
-
-                            // Append all media files
                             request.media.forEachIndexed { index, bytes ->
                                 val ext = inferImageExtension(bytes = bytes)
                                 val fileName = "media_${index}_${currentTimeMillis()}.$ext"
@@ -147,10 +162,7 @@ class FeedRepositoryImpl(
                                     value = bytes,
                                     headers = Headers.build {
                                         append(HttpHeaders.ContentType, contentType)
-                                        append(
-                                            HttpHeaders.ContentDisposition,
-                                            "filename=\"$fileName\""
-                                        )
+                                        append(HttpHeaders.ContentDisposition, "filename=\"$fileName\"")
                                     }
                                 )
                             }
@@ -164,15 +176,14 @@ class FeedRepositoryImpl(
                 }
             },
             onSuccess = { response ->
-                val createdPost = response.body<PostDto>().toDomain()
-                cache.addPostToMyPosts(createdPost)
-                createdPost
+                response.body<PostDto>().toDomain().also { created ->
+                    postStore.create(created.id, created, prependToCollections = listOf(userKey(created.authorId)))
+                }
             }
         )
-    }
 
-    override suspend fun updatePost(postId: String, request: UpdatePostRequest): Result<Post> {
-        return safeApiCall(
+    override suspend fun updatePost(postId: String, request: UpdatePostRequest): Result<Post> =
+        safeApiCall(
             apiCall = {
                 httpClient.patch("v1/posts/$postId") {
                     contentType(ContentType.Application.Json)
@@ -180,30 +191,28 @@ class FeedRepositoryImpl(
                 }
             },
             onSuccess = { response ->
-                val updatedPost = response.body<PostDto>().toDomain()
-                cache.updatePost(updatedPost)
-                updatedPost
+                response.body<PostDto>().toDomain().also { updated ->
+                    postStore.upsert(updated.id, updated)
+                }
             }
         )
-    }
 
-    override suspend fun deletePost(postId: String): Result<Unit> {
-        return safeApiCall(
+    override suspend fun deletePost(postId: String): Result<Unit> =
+        safeApiCall(
             apiCall = { httpClient.delete("v1/posts/$postId") },
             onSuccess = {
-                cache.removePost(postId)
+                postStore.delete(postId)
+                likersStore.delete(postId)
             }
         )
-    }
 
-    override suspend fun getPostLikes(postId: String): Result<List<PostLiker>> {
-        return safeApiCall(
-            apiCall = { httpClient.get("v1/posts/$postId/likes") },
-            onSuccess = { response ->
-                response.body<PaginationResult<PostLikerDto>>().data.map { it.toDomain() }
-            }
-        )
-    }
+    override suspend fun getPostLikes(postId: String, policy: CachePolicy): Result<List<PostLiker>> =
+        likersStore.getOrFetch(postId, policy) {
+            safeApiCall(
+                apiCall = { httpClient.get("v1/posts/$postId/likes") },
+                onSuccess = { it.body<PaginationResult<PostLikerDto>>().data.map { dto -> dto.toDomain() } }
+            )
+        }
 
     override suspend fun uploadImage(imageBytes: ByteArray, fileName: String): Result<String> {
         val contentType = inferImageContentType(fileName, imageBytes)
@@ -225,5 +234,10 @@ class FeedRepositoryImpl(
             },
             onSuccess = { response -> response.body<UploadResponse>().url }
         )
+    }
+
+    private companion object {
+        const val BOOKMARKS_KEY = "bookmarks"
+        fun userKey(userId: String): String = "user:$userId"
     }
 }

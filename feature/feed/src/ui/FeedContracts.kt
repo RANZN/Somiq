@@ -45,6 +45,7 @@ object FeedContract {
             ToggleCommentLikeFailed -> UiText.Resource(Res.string.error_failed_to_toggle_comment_like)
         }
     }
+
     @Stable
     data class UiState(
         val posts: List<Post> = emptyList(),
@@ -57,6 +58,8 @@ object FeedContract {
         val isLoadingComments: Boolean = false,
         val isPostingComment: Boolean = false,
         val commentDraft: String = "",
+        val commentsLoadError: AppError? = null,
+        val commentsActionError: AppError? = null,
         val likesSheetPost: Post? = null,
         val postLikers: List<PostLiker> = emptyList(),
         val isLoadingLikes: Boolean = false,
@@ -72,6 +75,7 @@ object FeedContract {
         val showLoading get() = loading && posts.isEmpty()
         val showError get() = error != null && posts.isEmpty()
     }
+
     sealed interface Intent : BaseUiIntent {
         object LoadFeed : Intent
         object LoadMore : Intent
@@ -82,6 +86,8 @@ object FeedContract {
         data class OnPostClick(val postId: String) : Intent
         data class OnCommentClick(val postId: String) : Intent
         object DismissCommentsSheet : Intent
+        object RetryComments : Intent
+        object DismissCommentsError : Intent
         data class UpdateCommentDraft(val text: String) : Intent
         object SubmitComment : Intent
         data class ToggleCommentLike(val commentId: String) : Intent
@@ -105,6 +111,7 @@ object FeedContract {
         object RetryUpload : Intent
         object DismissUploadProgress : Intent
     }
+
     sealed interface Effect : BaseUiEffect {
         data class NavigateToPost(val postId: String) : Effect
         data class NavigateToEditPost(val postId: String) : Effect

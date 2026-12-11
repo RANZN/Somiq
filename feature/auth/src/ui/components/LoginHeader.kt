@@ -9,6 +9,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ranjan.somiq.core.resources.Res
+import com.ranjan.somiq.core.resources.app_name
+import com.ranjan.somiq.core.resources.welcome_back
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun LoginHeader(modifier: Modifier = Modifier) {
@@ -18,11 +22,11 @@ fun LoginHeader(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "SomiQ",
+            text = stringResource(Res.string.app_name),
             style = MaterialTheme.typography.headlineLarge
         )
         Text(
-            text = "Welcome back",
+            text = stringResource(Res.string.welcome_back),
             style = MaterialTheme.typography.headlineMedium
         )
     }

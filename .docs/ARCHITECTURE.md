@@ -273,7 +273,8 @@ class ExampleViewModel(
 ### `*Screen.kt` Responsibilities
 1. Pure stateless `@Composable` accepting `(uiState: UiState, onIntent: (Intent) -> Unit, modifier: Modifier = Modifier)`.
 2. Never reference `ViewModel`, Koin, `NavBackStack`, or `SnackbarHostState` directly.
-3. Include a `@Preview` composable passing a sample `UiState()` and `{}` lambda.
+3. **No hardcoded UI strings:** Never hardcode user-visible strings (titles, labels, placeholders, buttons, content descriptions, error messages) directly in composables or contracts. Define them in `core/composeResources/values/strings.xml` and resolve via `stringResource(Res.string.*)` in composables or `UiText.Resource(Res.string.*)` in contracts/ViewModels.
+4. Include a `@Preview` composable passing a sample `UiState()` and `{}` lambda.
 
 ### Template: `*ScreenHost.kt` & `*Screen.kt`
 
@@ -413,6 +414,10 @@ To add a new screen route:
 ## 10. Networking, Images & Platform Utilities
 
 - **Relative API Paths**: `HttpClientFactory` configures `defaultRequest` with `BASE_URL` (`core/src/consts/Constants.kt`) over HTTPS. Repositories pass relative paths such as `httpClient.get("v1/posts")` or `nonAuthHttpClient.post("auth/verify-otp")`.
+- **Normalized State & Cross-Screen Sync (`EntityStore` & `CachePolicy`)**:
+  - `core/src/domain/sync/EntityStore.kt` provides a generic normalized `(ID -> Entity)` + ordered-collection store with TTL checks (`getOrFetch`, `getListOrFetch`) and race-free layered `PendingMutation<T>` optimistic transactions (`runOptimistic`).
+  - `core/src/domain/sync/CachePolicy.kt` (`CacheOnly`, `CacheFirst(maxAge)`, `NetworkOnly`) lets repositories reuse fresh cached data on new loads and reserve network fetches for stale or explicit refresh flows.
+  - Singleton repositories (`FeedRepositoryImpl`, `CommentRepositoryImpl`) own `EntityStore` instances directly and expose `Flow` / `EntityEvent` streams through use cases (`GetPostUseCase`, `GetPostsByUserUseCase`, `GetBookmarkedPostsUseCase`, `GetCommentsUseCase`) so optimistic updates and server confirmations stay synced across screens with zero wrapper boilerplate.
 - **Image Rendering**: Use `AppAsyncImage` (`core/src/presentation/component/AppAsyncImage.kt`) with `ImageUrlUtils` normalization rather than raw `AsyncImage`.
 - **Media Picking & Uploads**: Inject `MediaPicker` (`core/src/platform/MediaPicker.kt`) into ViewModels, read bytes with `readUriToBytes(uri)`, and generate upload filenames/MIME metadata via `buildUploadFileName`, `inferImageContentType`, `inferImageExtension`, and `mimeTypeForImageExtension` (`core/src/util/MediaMimeUtils.kt`).
 
@@ -426,6 +431,7 @@ To add a new screen route:
 - [ ] Create `<Feature>ViewModel.kt` extending `BaseViewModel<Intent, Effect>` with `val uiState: StateFlow<UiState> field = MutableStateFlow(UiState())`.
 - [ ] Create `<Feature>ScreenHost.kt` (`koinViewModel`, `collectAsStateWithLifecycle()`, `viewModel.collectEffects { ... }`, optional `ScreenUiConfig`).
 - [ ] Create stateless `<Feature>Screen.kt` + `@Preview`.
+- [ ] Place all user-visible strings in `core/composeResources/values/strings.xml` (`stringResource(Res.string.*)` / `UiText.Resource(Res.string.*)`), with no hardcoded UI strings.
 - [ ] Register DI bindings in `<Feature>Module.kt` and add to `sharedModules` in `DiModules.kt`.
 - [ ] Add `@Serializable` `NavKey` in `NavDestinations.kt`, serializer in `RememberNavBackStack.kt`, and `entry<...>` in `HomeNavEntries.kt` / `AuthNavEntries.kt`.
 - [ ] Add unit tests in `feature/<name>/test@jvm/` (for ViewModels) or `test/` (for pure Kotlin reducers/caches) and verify with `./kotlin test -m <name> -p jvm` and `./kotlin build -m <name>`.

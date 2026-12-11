@@ -10,15 +10,31 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.ranjan.somiq.core.presentation.snackbar.LocalSnackbar
+import com.ranjan.somiq.core.presentation.util.collectEffects
 import com.ranjan.somiq.navigation.AppNavGraph.HomeGraph
 import com.ranjan.somiq.navigation.AppNavGraph.OnBoarding
 import com.ranjan.somiq.navigation.AppNavGraph.Splash
+import com.ranjan.somiq.navigation.AppNavigationContract.Effect
 import com.ranjan.somiq.splash.SplashScreenHost
+import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun AppNavigation(modifier: Modifier = Modifier) {
     val backStack = rememberAppNavBackStack(Splash)
     val snackbarHostState = LocalSnackbar.current
+    val viewModel: AppNavigationViewModel = koinViewModel()
+
+    viewModel.collectEffects { effect ->
+        when (effect) {
+            Effect.NavigateToLogin -> {
+                val current = backStack.lastOrNull()
+                if (current != null && current !is Splash && current !is OnBoarding) {
+                    backStack.clear()
+                    backStack.add(OnBoarding.Login)
+                }
+            }
+        }
+    }
 
     val showGlobalSnackbar = when {
         backStack.isHomeOnTop() -> false

@@ -10,7 +10,6 @@ import com.ranjan.somiq.editpost.EditPostContract.ScreenError
 import com.ranjan.somiq.editpost.EditPostContract.UiState
 import com.ranjan.somiq.feed.domain.model.Post
 import com.ranjan.somiq.feed.domain.model.UpdatePostRequest
-import com.ranjan.somiq.feed.domain.repository.FeedRepository
 import com.ranjan.somiq.feed.domain.usecase.DeletePostUseCase
 import com.ranjan.somiq.feed.domain.usecase.GetPostUseCase
 import com.ranjan.somiq.feed.domain.usecase.UpdatePostUseCase
@@ -21,7 +20,6 @@ import kotlinx.coroutines.launch
 
 class EditPostViewModel(
     private val postId: String,
-    private val feedRepository: FeedRepository,
     private val getPostUseCase: GetPostUseCase,
     private val updatePostUseCase: UpdatePostUseCase,
     private val deletePostUseCase: DeletePostUseCase,
@@ -75,11 +73,6 @@ class EditPostViewModel(
 
     private fun loadPost() {
         viewModelScope.launch {
-            val cached = feedRepository.getCachedPost(postId)
-            if (cached != null) {
-                applyLoadedPost(cached)
-                return@launch
-            }
             _uiState.update { it.copy(isLoading = true, error = null) }
             getPostUseCase(postId).fold(
                 onSuccess = { post -> applyLoadedPost(post) },

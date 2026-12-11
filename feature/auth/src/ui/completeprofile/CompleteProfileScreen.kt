@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -22,6 +23,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -36,6 +41,14 @@ import com.ranjan.somiq.core.presentation.component.CustomTextField
 import com.ranjan.somiq.core.presentation.model.asString
 import com.ranjan.somiq.core.presentation.component.OnboardingButton
 import com.ranjan.somiq.core.presentation.util.defaultPadding
+import com.ranjan.somiq.core.resources.Res
+import com.ranjan.somiq.core.resources.action_save_and_continue
+import com.ranjan.somiq.core.resources.checking_username
+import com.ranjan.somiq.core.resources.complete_profile_title
+import com.ranjan.somiq.core.resources.email_optional_placeholder
+import com.ranjan.somiq.core.resources.name_placeholder
+import com.ranjan.somiq.core.resources.username_placeholder
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun CompleteProfileScreen(
@@ -44,6 +57,14 @@ fun CompleteProfileScreen(
     intent: (Intent) -> Unit,
 ) {
     val scrollState = rememberScrollState()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val (nameFocus, usernameFocus, emailFocus, submitFocus) = remember { FocusRequester.createRefs() }
+    val submitProfile = {
+        if (!uiState.isLoading) {
+            keyboardController?.hide()
+            intent(Intent.Submit)
+        }
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -59,7 +80,7 @@ fun CompleteProfileScreen(
                 .padding(vertical = 12.dp)
         )
         Text(
-            text = "Your profile",
+            text = stringResource(Res.string.complete_profile_title),
             style = MaterialTheme.typography.headlineSmall,
         )
 
@@ -69,7 +90,7 @@ fun CompleteProfileScreen(
         CustomTextField(
             value = uiState.name,
             onValueChange = { intent(Intent.OnNameChange(it)) },
-            placeholder = "Name",
+            placeholder = stringResource(Res.string.name_placeholder),
             leadingImageVector = Icons.Outlined.Person,
             isError = nameError != null,
             errorMessage = nameError?.getMessage()?.asString(),
@@ -77,6 +98,12 @@ fun CompleteProfileScreen(
                 autoCorrectEnabled = true,
                 imeAction = ImeAction.Next,
             ),
+            keyboardActions = KeyboardActions(
+                onNext = { usernameFocus.requestFocus() },
+            ),
+            textFieldModifier = Modifier
+                .focusRequester(nameFocus)
+                .focusProperties { next = usernameFocus },
             modifier = Modifier.semantics { contentType = ContentType.PersonFullName },
         )
 
@@ -95,7 +122,7 @@ fun CompleteProfileScreen(
             value = uiState.userId,
             onValueChange = { intent(Intent.OnUserIdChange(it)) },
             onFocusChanged = { intent(Intent.OnUserIdFocusChanged(it.isFocused)) },
-            placeholder = "Username (unique)",
+            placeholder = stringResource(Res.string.username_placeholder),
             leadingImageVector = Icons.Outlined.Person,
             isError = userIdError != null,
             isSuccess = isUserIdAvailable,
@@ -105,13 +132,22 @@ fun CompleteProfileScreen(
                 imeAction = ImeAction.Next,
                 keyboardType = KeyboardType.Text,
             ),
+            keyboardActions = KeyboardActions(
+                onNext = { emailFocus.requestFocus() },
+            ),
+            textFieldModifier = Modifier
+                .focusRequester(usernameFocus)
+                .focusProperties {
+                    previous = nameFocus
+                    next = emailFocus
+                },
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics { contentType = ContentType.NewUsername },
         )
         if (uiState.isCheckingUserId) {
             Text(
-                text = "Checking username…",
+                text = stringResource(Res.string.checking_username),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -123,7 +159,7 @@ fun CompleteProfileScreen(
         CustomTextField(
             value = uiState.email,
             onValueChange = { intent(Intent.OnEmailChange(it)) },
-            placeholder = "Email (optional)",
+            placeholder = stringResource(Res.string.email_optional_placeholder),
             leadingImageVector = Icons.Outlined.Email,
             isError = emailError != null,
             errorMessage = emailError?.getMessage()?.asString(),
@@ -132,13 +168,25 @@ fun CompleteProfileScreen(
                 imeAction = ImeAction.Done,
                 keyboardType = KeyboardType.Email,
             ),
+            keyboardActions = KeyboardActions(
+                onDone = { submitProfile() },
+            ),
+            textFieldModifier = Modifier
+                .focusRequester(emailFocus)
+                .focusProperties {
+                    previous = usernameFocus
+                    next = submitFocus
+                },
             modifier = Modifier.semantics { contentType = ContentType.EmailAddress },
         )
 
         OnboardingButton(
-            text = "Save and continue",
+            text = stringResource(Res.string.action_save_and_continue),
             isLoading = uiState.isLoading,
-            onClick = { intent(Intent.Submit) },
+            modifier = Modifier
+                .focusRequester(submitFocus)
+                .focusProperties { previous = emailFocus },
+            onClick = { submitProfile() },
         )
     }
 }

@@ -7,11 +7,10 @@ class CreateCommentUseCase(
     private val commentRepository: CommentRepository
 ) {
     suspend operator fun invoke(
-        postId: String? = null,
-        reelId: String? = null,
+        postId: String,
         content: String,
         parentCommentId: String? = null
     ): Result<CommentResponse> {
-        return commentRepository.createComment(postId, reelId, content, parentCommentId)
+        return commentRepository.createComment(postId, content, parentCommentId)
     }
 }

@@ -2,8 +2,10 @@ package com.ranjan.somiq.feed.di
 
 import com.ranjan.somiq.feed.data.repository.CommentRepositoryImpl
 import com.ranjan.somiq.feed.data.repository.FeedRepositoryImpl
+import com.ranjan.somiq.feed.data.repository.StoryRepositoryImpl
 import com.ranjan.somiq.feed.domain.repository.CommentRepository
 import com.ranjan.somiq.feed.domain.repository.FeedRepository
+import com.ranjan.somiq.feed.domain.repository.StoryRepository
 import com.ranjan.somiq.feed.domain.usecase.CreateCommentUseCase
 import com.ranjan.somiq.feed.domain.usecase.CreatePostUseCase
 import com.ranjan.somiq.feed.domain.usecase.DeletePostUseCase
@@ -26,30 +28,11 @@ import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
-import com.ranjan.somiq.feed.data.cache.InMemoryPostCache
-import org.koin.core.module.dsl.singleOf
-
-import com.ranjan.somiq.feed.domain.repository.StoryRepository
-import com.ranjan.somiq.feed.data.repository.StoryRepositoryImpl
-
 val feedModule = module {
-    singleOf(::InMemoryPostCache)
-    single<FeedRepository> {
-        FeedRepositoryImpl(
-            httpClient = get<HttpClient>(),
-            cache = get<InMemoryPostCache>()
-        )
-    }
-    single<StoryRepository> {
-        StoryRepositoryImpl(
-            httpClient = get<HttpClient>()
-        )
-    }
-    single<CommentRepository> {
-        CommentRepositoryImpl(
-            httpClient = get<HttpClient>()
-        )
-    }
+    single<FeedRepository> { FeedRepositoryImpl(get<HttpClient>()) }
+    single<StoryRepository> { StoryRepositoryImpl(get<HttpClient>()) }
+    single<CommentRepository> { CommentRepositoryImpl(get<HttpClient>()) }
+
     factoryOf(::GetFeedPageUseCase)
     factoryOf(::GetStoriesUseCase)
     factoryOf(::ToggleLikeUseCase)

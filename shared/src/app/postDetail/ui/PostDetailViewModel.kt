@@ -5,10 +5,10 @@ import com.ranjan.somiq.app.postDetail.ui.PostDetailContract.Effect
 import com.ranjan.somiq.app.postDetail.ui.PostDetailContract.Intent
 import com.ranjan.somiq.app.postDetail.ui.PostDetailContract.UiState
 import com.ranjan.somiq.core.data.local.AuthStateManager
+import com.ranjan.somiq.core.domain.sync.CachePolicy
+import com.ranjan.somiq.core.domain.sync.EntityEvent
 import com.ranjan.somiq.core.presentation.error.toAppError
 import com.ranjan.somiq.core.presentation.viewmodel.BaseViewModel
-import com.ranjan.somiq.feed.data.cache.PostCacheEvent
-import com.ranjan.somiq.feed.domain.repository.FeedRepository
 import com.ranjan.somiq.feed.domain.usecase.CreateCommentUseCase
 import com.ranjan.somiq.feed.domain.usecase.DeletePostUseCase
 import com.ranjan.somiq.feed.domain.usecase.GetCommentsUseCase
@@ -33,7 +33,6 @@ class PostDetailViewModel(
     private val createCommentUseCase: CreateCommentUseCase,
     private val toggleCommentLikeUseCase: ToggleCommentLikeUseCase,
     private val deletePostUseCase: DeletePostUseCase,
-    private val feedRepository: FeedRepository,
     private val authStateManager: AuthStateManager,
 ) : BaseViewModel<Intent, Effect>() {
 
@@ -47,16 +46,22 @@ class PostDetailViewModel(
             }
         }
         viewModelScope.launch {
-            feedRepository.postEvents.collect { event ->
-                when (event) {
-                    is PostCacheEvent.Created -> Unit
-                    is PostCacheEvent.Updated -> if (event.post.id == postId) {
-                        _uiState.update { it.copy(post = event.post) }
-                    }
-                    is PostCacheEvent.Deleted -> if (event.postId == postId) {
-                        emitEffect(Effect.PostDeleted)
-                    }
+            getPostUseCase.observe(postId).collect { syncedPost ->
+                if (syncedPost != null) {
+                    _uiState.update { it.copy(post = syncedPost, isLoading = false) }
                 }
+            }
+        }
+        viewModelScope.launch {
+            getPostUseCase.events.collect { event ->
+                if (event is EntityEvent.Deleted && event.id == postId) {
+                    emitEffect(Effect.PostDeleted)
+                }
+            }
+        }
+        viewModelScope.launch {
+            getCommentsUseCase.observe(postId).collect { syncedComments ->
+                _uiState.update { it.copy(comments = syncedComments) }
             }
         }
     }
@@ -65,8 +70,8 @@ class PostDetailViewModel(
         viewModelScope.launch {
             when (intent) {
                 is Intent.Initialize -> {
-                    launch { loadPost() }
-                    launch { loadComments() }
+                    launch { loadPost(forceRefresh = false) }
+                    launch { loadComments(forceRefresh = false) }
                 }
                 is Intent.UpdateCommentText -> {
                     _uiState.update { it.copy(commentText = intent.text) }
@@ -98,17 +103,20 @@ class PostDetailViewModel(
                 }
                 is Intent.Refresh -> {
                     _uiState.update { it.copy(isRefreshing = true) }
-                    val jobs = listOf(launch { loadPost() }, launch { loadComments() })
-                    jobs.joinAll()
+                    listOf(
+                        launch { loadPost(forceRefresh = true) },
+                        launch { loadComments(forceRefresh = true) },
+                    ).joinAll()
                     _uiState.update { it.copy(isRefreshing = false) }
                 }
             }
         }
     }
 
-    private suspend fun loadPost() {
+    private suspend fun loadPost(forceRefresh: Boolean = false) {
         _uiState.update { it.copy(isLoading = it.post == null, error = null) }
-        getPostUseCase(postId).fold(
+        val policy = if (forceRefresh) CachePolicy.NetworkOnly else CachePolicy.CacheFirst()
+        getPostUseCase(postId, policy = policy).fold(
             onSuccess = { post ->
                 _uiState.update { it.copy(post = post, isLoading = false) }
             },
@@ -121,83 +129,32 @@ class PostDetailViewModel(
     }
 
     private suspend fun openLikesSheet() {
-        _uiState.update {
-            it.copy(showLikesSheet = true, isLoadingLikes = true)
-        }
+        _uiState.update { it.copy(showLikesSheet = true, isLoadingLikes = true) }
         getPostLikesUseCase(postId).fold(
-            onSuccess = { likers ->
-                _uiState.update { it.copy(postLikers = likers, isLoadingLikes = false) }
-            },
-            onFailure = {
-                _uiState.update { it.copy(isLoadingLikes = false) }
-            }
+            onSuccess = { likers -> _uiState.update { it.copy(postLikers = likers, isLoadingLikes = false) } },
+            onFailure = { _uiState.update { it.copy(isLoadingLikes = false) } }
         )
     }
 
     private suspend fun toggleLike() {
-        val existingPost = uiState.value.post ?: return
-        val wasLiked = existingPost.isLiked
-        _uiState.update {
-            it.copy(
-                post = existingPost.copy(
-                    isLiked = !wasLiked,
-                    likesCount = (existingPost.likesCount + if (wasLiked) -1 else 1).coerceAtLeast(0),
-                )
-            )
+        if (uiState.value.post == null) return
+        toggleLikeUseCase(postId).onFailure { error ->
+            showSnackbar(error.toAppError(PostDetailContract.ScreenError.LoadPostFailed))
         }
-        toggleLikeUseCase(postId).fold(
-            onSuccess = { toggleResponse ->
-                _uiState.update { state ->
-                    state.copy(
-                        post = state.post?.copy(
-                            isLiked = toggleResponse.isLiked,
-                            likesCount = toggleResponse.likesCount
-                        )
-                    )
-                }
-            },
-            onFailure = { error ->
-                _uiState.update { it.copy(post = existingPost) }
-                showSnackbar(error.toAppError(PostDetailContract.ScreenError.LoadPostFailed))
-            }
-        )
     }
 
     private suspend fun toggleBookmark() {
-        val existingPost = uiState.value.post ?: return
-        val wasBookmarked = existingPost.isBookmarked
-        _uiState.update {
-            it.copy(
-                post = existingPost.copy(
-                    isBookmarked = !wasBookmarked,
-                    bookmarksCount = (existingPost.bookmarksCount + if (wasBookmarked) -1 else 1).coerceAtLeast(0),
-                )
-            )
+        if (uiState.value.post == null) return
+        toggleBookmarkUseCase(postId).onFailure { error ->
+            showSnackbar(error.toAppError(PostDetailContract.ScreenError.LoadPostFailed))
         }
-        toggleBookmarkUseCase(postId).fold(
-            onSuccess = { toggleResponse ->
-                _uiState.update { state ->
-                    state.copy(
-                        post = state.post?.copy(
-                            isBookmarked = toggleResponse.isBookmarked,
-                            bookmarksCount = toggleResponse.bookmarksCount
-                        )
-                    )
-                }
-            },
-            onFailure = { error ->
-                _uiState.update { it.copy(post = existingPost) }
-                showSnackbar(error.toAppError(PostDetailContract.ScreenError.LoadPostFailed))
-            }
-        )
     }
 
-    private suspend fun loadComments() {
+    private suspend fun loadComments(forceRefresh: Boolean = false) {
         _uiState.update { it.copy(isLoadingComments = true) }
-        getCommentsUseCase(postId = postId).fold(
-            onSuccess = { comments ->
-                _uiState.update { it.copy(comments = comments, isLoadingComments = false) }
-            },
+        val policy = if (forceRefresh) CachePolicy.NetworkOnly else CachePolicy.CacheFirst()
+        getCommentsUseCase(postId = postId, policy = policy).fold(
+            onSuccess = { _uiState.update { it.copy(isLoadingComments = false) } },
             onFailure = { error ->
                 val appError = error.toAppError(PostDetailContract.ScreenError.LoadCommentsFailed)
                 _uiState.update { it.copy(isLoadingComments = false, error = appError) }
@@ -211,50 +168,26 @@ class PostDetailViewModel(
         if (commentText.isEmpty() || uiState.value.isPostingComment) return
         _uiState.update { it.copy(isPostingComment = true) }
         createCommentUseCase(postId = postId, content = commentText).fold(
-            onSuccess = { created ->
-                _uiState.update {
-                    it.copy(
-                        commentText = "",
-                        comments = it.comments + created,
-                        isPostingComment = false,
-                    )
-                }
+            onSuccess = {
+                _uiState.update { it.copy(commentText = "", isPostingComment = false) }
                 emitEffect(Effect.CommentPosted)
             },
             onFailure = { error ->
                 _uiState.update { it.copy(isPostingComment = false) }
-                showSnackbar(
-                    error.toAppError(PostDetailContract.ScreenError.PostCommentFailed),
-                )
+                showSnackbar(error.toAppError(PostDetailContract.ScreenError.PostCommentFailed))
             }
         )
     }
 
     private suspend fun toggleCommentLike(commentId: String) {
-        _uiState.update { state ->
-            state.copy(
-                comments = state.comments.map { comment ->
-                    if (comment.id == commentId) {
-                        val nextLiked = !comment.isLiked
-                        comment.copy(
-                            isLiked = nextLiked,
-                            likesCount = (comment.likesCount + if (nextLiked) 1 else -1).coerceAtLeast(0),
-                        )
-                    } else {
-                        comment
-                    }
-                }
-            )
-        }
         toggleCommentLikeUseCase(commentId).fold(
-            onSuccess = {
-                loadComments()
+            onSuccess = { likedOk ->
+                if (!likedOk) {
+                    showSnackbar(PostDetailContract.ScreenError.ToggleCommentLikeFailed)
+                }
             },
             onFailure = { error ->
-                showSnackbar(
-                    error.toAppError(PostDetailContract.ScreenError.ToggleCommentLikeFailed),
-                )
-                loadComments()
+                showSnackbar(error.toAppError(PostDetailContract.ScreenError.ToggleCommentLikeFailed))
             }
         )
     }

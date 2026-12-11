@@ -16,7 +16,6 @@ val postDetailModule = module {
             createCommentUseCase = get(),
             toggleCommentLikeUseCase = get(),
             deletePostUseCase = get(),
-            feedRepository = get(),
             authStateManager = get(),
         )
     }

@@ -15,6 +15,7 @@ import com.ranjan.somiq.core.data.local.AuthStateManager
 import com.ranjan.somiq.core.data.local.DeviceIdProvider
 import com.ranjan.somiq.core.data.network.NetworkException
 import com.ranjan.somiq.core.data.network.TokenProvider
+import com.ranjan.somiq.core.data.network.clearCachedAuthTokens
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.header
@@ -29,6 +30,12 @@ import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.contentType
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 class AuthRepositoryImpl(
     private val nonAuthHttpClient: HttpClient,
@@ -63,6 +70,7 @@ class AuthRepositoryImpl(
                                 accessToken = token.accessToken,
                                 refreshToken = token.refreshToken
                             )
+                            authHttpClient.clearCachedAuthTokens()
                             authStateManager.setUserId(user.id)
                             VerifyOtpResult.LoggedIn(user)
                         }
@@ -78,6 +86,7 @@ class AuthRepositoryImpl(
                     val msg = try {
                         response.body<ErrorResponse>().message
                     } catch (_: Exception) {
+                        currentCoroutineContext().ensureActive()
                         null
                     }
                     when (msg) {
@@ -93,6 +102,7 @@ class AuthRepositoryImpl(
                     val msg = try {
                         response.body<ErrorResponse>().message
                     } catch (_: Exception) {
+                        currentCoroutineContext().ensureActive()
                         null
                     }
                     if (msg == "PHONE_ALREADY_REGISTERED") {
@@ -107,6 +117,7 @@ class AuthRepositoryImpl(
         } catch (_: NetworkException.NoNetwork) {
             VerifyOtpResult.Failure.NoNetwork
         } catch (e: Exception) {
+            if (e is CancellationException) currentCoroutineContext().ensureActive()
             VerifyOtpResult.Failure.Unknown(e.message)
         }
     }
@@ -139,6 +150,7 @@ class AuthRepositoryImpl(
                         accessToken = authResponse.token.accessToken,
                         refreshToken = authResponse.token.refreshToken
                     )
+                    authHttpClient.clearCachedAuthTokens()
                     authStateManager.setUserId(authResponse.user.id)
                     AuthResult.Success(authResponse.user)
                 }
@@ -147,6 +159,7 @@ class AuthRepositoryImpl(
                     val errorResponse = try {
                         response.body<ErrorResponse>()
                     } catch (_: Exception) {
+                        currentCoroutineContext().ensureActive()
                         null
                     }
                     when (errorResponse?.message) {
@@ -161,6 +174,7 @@ class AuthRepositoryImpl(
         } catch (_: NetworkException.NoNetwork) {
             AuthResult.Failure.NoNetwork
         } catch (e: Exception) {
+            if (e is CancellationException) currentCoroutineContext().ensureActive()
             AuthResult.Failure.Unknown(e.message)
         }
     }
@@ -215,6 +229,7 @@ class AuthRepositoryImpl(
                 }
             }
         }
+        authHttpClient.clearCachedAuthTokens()
 
         return true
     }
@@ -222,7 +237,8 @@ class AuthRepositoryImpl(
     override suspend fun isUserLoggedIn(): Boolean {
         if (!authStateManager.isLoggedIn()) return false
 
-        val hasToken = tokenProvider.getAccessToken() != null || tokenProvider.getRefreshToken() != null
+        val hasToken = !tokenProvider.getAccessToken().isNullOrBlank() ||
+            !tokenProvider.getRefreshToken().isNullOrBlank()
 
         if (!hasToken) {
             authStateManager.clearUserId()
@@ -231,4 +247,9 @@ class AuthRepositoryImpl(
 
         return true
     }
+
+    override fun observeLoginStatus(): Flow<Boolean> =
+        authStateManager.userId
+            .map { it != null }
+            .distinctUntilChanged()
 }

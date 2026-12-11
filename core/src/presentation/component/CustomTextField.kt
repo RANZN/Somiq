@@ -23,10 +23,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -39,6 +50,7 @@ private val SuccessBorderColor = Color(0xFF22C55E)
 fun CustomTextField(
     value: String,
     modifier: Modifier = Modifier,
+    textFieldModifier: Modifier = Modifier,
     onValueChange: (String) -> Unit = {},
     onFocusChanged: ((FocusState) -> Unit)? = null,
     placeholder: String,
@@ -46,10 +58,12 @@ fun CustomTextField(
     isSuccess: Boolean = false,
     errorMessage: String? = "",
     leadingImageVector: ImageVector? = null,
+    singleLine: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     val shape = MaterialTheme.shapes.large
+    val focusManager = LocalFocusManager.current
     val isPassword = remember { keyboardOptions.keyboardType == KeyboardType.Password }
     var isPasswordVisible by remember { mutableStateOf(false) }
     val colors = if (!isError && isSuccess) {
@@ -66,10 +80,24 @@ fun CustomTextField(
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = Modifier
+            modifier = textFieldModifier
                 .fillMaxWidth()
                 .clip(shape)
-                .onFocusChanged { onFocusChanged?.invoke(it) },
+                .onFocusChanged { onFocusChanged?.invoke(it) }
+                .onPreviewKeyEvent { event ->
+                    val isPlainTab = event.key == Key.Tab &&
+                        !event.isCtrlPressed &&
+                        !event.isAltPressed &&
+                        !event.isMetaPressed
+                    if (singleLine && event.type == KeyEventType.KeyDown && isPlainTab) {
+                        focusManager.moveFocus(
+                            if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next
+                        )
+                        true
+                    } else {
+                        false
+                    }
+                },
             placeholder = {
                 Text(text = placeholder, maxLines = 1)
             },
@@ -87,7 +115,8 @@ fun CustomTextField(
                     Icon(imageVector = icon, contentDescription = null)
                 }
             },
-            maxLines = 1,
+            singleLine = singleLine,
+            maxLines = if (singleLine) 1 else Int.MAX_VALUE,
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
         )

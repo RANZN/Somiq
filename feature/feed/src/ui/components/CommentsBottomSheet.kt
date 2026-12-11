@@ -21,8 +21,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -40,8 +43,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ranjan.somiq.core.presentation.error.AppError
+import com.ranjan.somiq.core.presentation.error.asString
 import com.ranjan.somiq.core.util.toTimeAgo
 import com.ranjan.somiq.feed.data.model.CommentResponse
 
@@ -56,7 +62,7 @@ fun CommentRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         UserAvatar(
@@ -135,6 +141,10 @@ fun CommentsBottomSheet(
     isPosting: Boolean,
     commentText: String,
     commentsDisabled: Boolean,
+    loadError: AppError? = null,
+    actionError: AppError? = null,
+    onRetryLoad: () -> Unit = {},
+    onDismissActionError: () -> Unit = {},
     onCommentTextChange: (String) -> Unit,
     onPostComment: () -> Unit,
     onToggleCommentLike: (String) -> Unit,
@@ -182,6 +192,13 @@ fun CommentsBottomSheet(
                 }
             }
 
+            if (actionError != null) {
+                CommentSheetErrorBanner(
+                    message = actionError.asString(),
+                    onDismiss = onDismissActionError,
+                )
+            }
+
             HorizontalDivider(
                 thickness = 0.5.dp,
                 color = MaterialTheme.colorScheme.outlineVariant,
@@ -197,6 +214,32 @@ fun CommentsBottomSheet(
                         CircularProgressIndicator(
                             modifier = Modifier.align(Alignment.Center),
                         )
+                    }
+
+                    loadError != null && comments.isEmpty() -> {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(32.dp),
+                            )
+                            Text(
+                                text = loadError.asString(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                                textAlign = TextAlign.Center,
+                            )
+                            Button(onClick = onRetryLoad) {
+                                Text("Retry")
+                            }
+                        }
                     }
 
                     comments.isEmpty() -> {
@@ -243,6 +286,13 @@ fun CommentsBottomSheet(
                 }
             }
 
+            if (actionError != null) {
+                CommentSheetErrorBanner(
+                    message = actionError.asString(),
+                    onDismiss = onDismissActionError,
+                )
+            }
+
             HorizontalDivider(
                 thickness = 0.5.dp,
                 color = MaterialTheme.colorScheme.outlineVariant,
@@ -263,6 +313,51 @@ fun CommentsBottomSheet(
                     isSending = isPosting,
                     onValueChange = onCommentTextChange,
                     onSend = onPostComment,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentSheetErrorBanner(
+    message: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ErrorOutline,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Dismiss error",
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }

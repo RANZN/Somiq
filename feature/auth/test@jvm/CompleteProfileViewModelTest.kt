@@ -15,6 +15,8 @@ import com.ranjan.somiq.core.platform.MediaType
 import com.ranjan.somiq.core.presentation.viewmodel.BaseUiEffect
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -64,6 +66,7 @@ class CompleteProfileViewModelTest {
 
         override suspend fun logoutUser(): Boolean = true
         override suspend fun isUserLoggedIn(): Boolean = false
+        override fun observeLoginStatus(): Flow<Boolean> = emptyFlow()
     }
 
     private class FakeMediaPicker : MediaPicker {

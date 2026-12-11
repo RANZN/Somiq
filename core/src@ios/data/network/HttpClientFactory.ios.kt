@@ -10,3 +10,9 @@ actual fun createHttpClient(shared: HttpClientConfig<*>.() -> Unit): HttpClient 
     }
 }
 
+actual fun createRawHttpClient(shared: HttpClientConfig<*>.() -> Unit): HttpClient {
+    return HttpClient(Darwin) {
+        shared()
+    }
+}
+

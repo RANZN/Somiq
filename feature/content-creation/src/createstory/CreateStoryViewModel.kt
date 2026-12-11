@@ -104,7 +104,12 @@ class CreateStoryViewModel(
                 showSnackbar(appError)
                 return@launch
             }
-            val fileName = "story_${Clock.System.now().toEpochMilliseconds()}.jpg"
+            val fileName = com.ranjan.somiq.core.util.buildUploadFileName(
+                prefix = "story",
+                timestampMs = Clock.System.now().toEpochMilliseconds(),
+                sourceUri = uri,
+                bytes = bytes,
+            )
             feedRepository.uploadImage(bytes, fileName).fold(
                 onSuccess = { mediaUrl ->
                     val request = CreateStoryRequest(mediaUrl = mediaUrl, mediaType = MediaType.IMAGE)

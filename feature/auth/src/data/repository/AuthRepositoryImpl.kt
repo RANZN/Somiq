@@ -26,7 +26,9 @@ import com.ranjan.somiq.core.data.network.safeApiCall
 import com.ranjan.somiq.auth.data.model.UploadResponse
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitFormWithBinaryData
+import io.ktor.http.ContentType
 import io.ktor.http.Headers
+import io.ktor.http.contentType
 
 class AuthRepositoryImpl(
     private val nonAuthHttpClient: HttpClient,
@@ -40,6 +42,7 @@ class AuthRepositoryImpl(
         return try {
             val deviceId = deviceIdProvider.getDeviceId()
             val response = nonAuthHttpClient.post("auth/verify-otp") {
+                contentType(ContentType.Application.Json)
                 setBody(
                     VerifyOtpRequest(
                         phone = phone,
@@ -117,6 +120,7 @@ class AuthRepositoryImpl(
     ): AuthResult {
         return try {
             val response = nonAuthHttpClient.post("auth/complete-signup") {
+                contentType(ContentType.Application.Json)
                 header(HttpHeaders.Authorization, "Bearer $signupToken")
                 setBody(
                     CompleteSignupRequest(
@@ -163,6 +167,7 @@ class AuthRepositoryImpl(
 
     override suspend fun checkUserIdAvailable(userId: String): Result<Boolean> = runCatching {
         val response = nonAuthHttpClient.post("auth/check-user-id") {
+            contentType(ContentType.Application.Json)
             setBody(CheckUserIdRequest(userId))
         }
         require(response.status == HttpStatusCode.OK) { "Server error" }
@@ -174,16 +179,17 @@ class AuthRepositoryImpl(
         imageBytes: ByteArray,
         fileName: String
     ): Result<String> {
+        val contentType = com.ranjan.somiq.core.util.inferImageContentType(fileName, imageBytes)
         return safeApiCall(
             apiCall = {
                 nonAuthHttpClient.submitFormWithBinaryData(
-                    url = "v1/media/upload",
+                    url = "v1/media/upload?type=profile_pic",
                     formData = formData {
                         append(
                             key = "file",
                             value = imageBytes,
                             headers = Headers.build {
-                                append(HttpHeaders.ContentType, "image/jpeg")
+                                append(HttpHeaders.ContentType, contentType)
                                 append(HttpHeaders.ContentDisposition, "filename=\"$fileName\"")
                             }
                         )

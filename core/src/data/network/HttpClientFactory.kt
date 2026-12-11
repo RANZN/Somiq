@@ -1,6 +1,6 @@
 package com.ranjan.somiq.core.data.network
 
-import com.ranjan.somiq.core.consts.BASE_HOST
+import com.ranjan.somiq.core.consts.BASE_URL
 import io.ktor.client.*
 import io.ktor.client.network.sockets.*
 import io.ktor.client.plugins.*
@@ -15,7 +15,11 @@ import io.ktor.util.network.*
 import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 
+private val baseUrl by lazy { Url(BASE_URL) }
+
 expect fun createHttpClient(shared: HttpClientConfig<*>.() -> Unit): HttpClient
+
+expect fun createRawHttpClient(shared: HttpClientConfig<*>.() -> Unit): HttpClient
 
 fun createBaseHttpClient(
     config: HttpClientConfig<*>.() -> Unit = {}
@@ -38,19 +42,14 @@ fun HttpClientConfig<*>.setupCommonPlugins() {
 
     defaultRequest {
         url {
+            takeFrom(baseUrl)
             protocol = URLProtocol.HTTPS
-            host = BASE_HOST
         }
-        contentType(ContentType.Application.Json) // default Content-Type
     }
 
     install(Logging) {
         logger = Logger.DEFAULT
         level = LogLevel.ALL
-
-        filter {
-            it.method == HttpMethod.Post
-        }
     }
 
     expectSuccess = false
@@ -80,6 +79,21 @@ fun HttpClientConfig<*>.setupCommonPlugins() {
 
 fun provideNonAuthHttpClient(): HttpClient = createBaseHttpClient()
 
+/**
+ * Dedicated HttpClient for image loading (Coil).
+ * Omits ContentNegotiation, API defaultRequest base URL, Bearer Auth, full-body Logging,
+ * and ApiException validators so CDN/Stratus signed redirects work cleanly and errors surface to Coil.
+ */
+fun provideImageHttpClient(): HttpClient = createRawHttpClient {
+    followRedirects = true
+    expectSuccess = false
+    install(HttpTimeout) {
+        connectTimeoutMillis = 15_000
+        requestTimeoutMillis = 30_000
+        socketTimeoutMillis = 30_000
+    }
+}
+
 fun provideAuthHttpClient(
     tokenProvider: TokenProvider,
     tokenRefresher: TokenRefresher
@@ -96,13 +110,14 @@ fun provideAuthHttpClient(
 
             refreshTokens {
                 val requestHost = response.request.url.host
-                if (BASE_HOST != requestHost) return@refreshTokens null
+                if (baseUrl.host != requestHost) return@refreshTokens null
 
-                val newTokens = tokenRefresher.tryRefresh(oldTokens?.refreshToken) ?: return@refreshTokens null
+                val newTokens =
+                    tokenRefresher.tryRefresh(oldTokens?.refreshToken) ?: return@refreshTokens null
                 BearerTokens(newTokens.accessToken, newTokens.refreshToken)
             }
             sendWithoutRequest { request ->
-                request.url.host == BASE_HOST && request.url.protocol == URLProtocol.HTTPS
+                request.url.host == baseUrl.host && request.url.protocol == URLProtocol.HTTPS
             }
         }
     }

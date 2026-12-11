@@ -27,6 +27,9 @@ import io.ktor.http.contentType
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import com.ranjan.somiq.core.util.currentTimeMillis
+import com.ranjan.somiq.core.util.inferImageContentType
+import com.ranjan.somiq.core.util.inferImageExtension
+import com.ranjan.somiq.core.util.mimeTypeForImageExtension
 
 class FeedRepositoryImpl(
     private val httpClient: HttpClient,
@@ -134,13 +137,15 @@ class FeedRepositoryImpl(
                             }
 
                             // Append all media files
-                            request.media.forEachIndexed { index, byte ->
-                                val fileName = "media_${index}_${currentTimeMillis()}.jpg"
+                            request.media.forEachIndexed { index, bytes ->
+                                val ext = inferImageExtension(bytes = bytes)
+                                val fileName = "media_${index}_${currentTimeMillis()}.$ext"
+                                val contentType = mimeTypeForImageExtension(ext)
                                 append(
                                     key = fileName,
-                                    value = byte,
+                                    value = bytes,
                                     headers = Headers.build {
-                                        append(HttpHeaders.ContentType, "image/jpeg")
+                                        append(HttpHeaders.ContentType, contentType)
                                         append(
                                             HttpHeaders.ContentDisposition,
                                             "filename=\"$fileName\""
@@ -191,6 +196,7 @@ class FeedRepositoryImpl(
     }
 
     override suspend fun uploadImage(imageBytes: ByteArray, fileName: String): Result<String> {
+        val contentType = inferImageContentType(fileName, imageBytes)
         return safeApiCall(
             apiCall = {
                 httpClient.submitFormWithBinaryData(
@@ -200,7 +206,7 @@ class FeedRepositoryImpl(
                             key = "file",
                             value = imageBytes,
                             headers = Headers.build {
-                                append(HttpHeaders.ContentType, "image/jpeg")
+                                append(HttpHeaders.ContentType, contentType)
                                 append(HttpHeaders.ContentDisposition, "filename=\"$fileName\"")
                             }
                         )

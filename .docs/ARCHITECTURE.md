@@ -273,7 +273,8 @@ class ExampleViewModel(
 ### `*Screen.kt` Responsibilities
 1. Pure stateless `@Composable` accepting `(uiState: UiState, onIntent: (Intent) -> Unit, modifier: Modifier = Modifier)`.
 2. Never reference `ViewModel`, Koin, `NavBackStack`, or `SnackbarHostState` directly.
-3. Include a `@Preview` composable passing a sample `UiState()` and `{}` lambda.
+3. **No hardcoded UI strings:** Never hardcode user-visible strings (titles, labels, placeholders, buttons, content descriptions, error messages) directly in composables or contracts. Define them in `core/composeResources/values/strings.xml` and resolve via `stringResource(Res.string.*)` in composables or `UiText.Resource(Res.string.*)` in contracts/ViewModels.
+4. Include a `@Preview` composable passing a sample `UiState()` and `{}` lambda.
 
 ### Template: `*ScreenHost.kt` & `*Screen.kt`
 
@@ -430,6 +431,7 @@ To add a new screen route:
 - [ ] Create `<Feature>ViewModel.kt` extending `BaseViewModel<Intent, Effect>` with `val uiState: StateFlow<UiState> field = MutableStateFlow(UiState())`.
 - [ ] Create `<Feature>ScreenHost.kt` (`koinViewModel`, `collectAsStateWithLifecycle()`, `viewModel.collectEffects { ... }`, optional `ScreenUiConfig`).
 - [ ] Create stateless `<Feature>Screen.kt` + `@Preview`.
+- [ ] Place all user-visible strings in `core/composeResources/values/strings.xml` (`stringResource(Res.string.*)` / `UiText.Resource(Res.string.*)`), with no hardcoded UI strings.
 - [ ] Register DI bindings in `<Feature>Module.kt` and add to `sharedModules` in `DiModules.kt`.
 - [ ] Add `@Serializable` `NavKey` in `NavDestinations.kt`, serializer in `RememberNavBackStack.kt`, and `entry<...>` in `HomeNavEntries.kt` / `AuthNavEntries.kt`.
 - [ ] Add unit tests in `feature/<name>/test@jvm/` (for ViewModels) or `test/` (for pure Kotlin reducers/caches) and verify with `./kotlin test -m <name> -p jvm` and `./kotlin build -m <name>`.

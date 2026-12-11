@@ -143,6 +143,6 @@ This document inventories every feature currently implemented in **Somiq**, wher
   - Loads existing collections on init and supports creating new collections (`CreateCollection(name, description)`), emitting `Effect.CollectionCreated` and refreshing the list on success.
 
 ### 9.4 Notifications (`shared/src/notifications/` & `shared/src/app/home/data/`)
-- **What was built:** Activity notifications screen (`NotificationsScreen`, `NotificationsViewModel`, `NotificationRepositoryImpl`, `GetNotificationsUseCase`).
+- **What was built:** Activity notifications screen (`NotificationsScreenHost`, `NotificationsScreen`, `NotificationsViewModel`, `NotificationsContract`, `NotificationRepositoryImpl`, `GetNotificationsUseCase`).
 - **Logic behind it:**
   - Loads notification list and unread count (`getUnreadCount`) on init and refresh, and supports marking a single notification or all notifications as read (`markAsRead`, `markAllAsRead`) before reloading both list and unread count.

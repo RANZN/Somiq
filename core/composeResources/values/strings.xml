@@ -48,6 +48,11 @@
     <string name="phone_entry_subtitle">We’ll text you a code to verify your number.</string>
     <string name="phone_number_placeholder">Phone number</string>
     <string name="action_continue">Continue</string>
+    <string name="action_back">Back</string>
+    <string name="action_retry">Retry</string>
+    <string name="notifications_title">Notifications</string>
+    <string name="notifications_mark_all_read">Mark all read</string>
+    <string name="notifications_mark_read">Mark read</string>
 
     <string name="otp_enter_code_title">Enter code</string>
     <string name="otp_sent_to">Sent to %1$s</string>

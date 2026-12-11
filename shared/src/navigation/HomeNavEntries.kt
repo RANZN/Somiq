@@ -37,7 +37,7 @@ import com.ranjan.somiq.navigation.AppNavGraph.Settings
 import com.ranjan.somiq.navigation.AppNavGraph.StoryView
 import com.ranjan.somiq.navigation.AppNavGraph.VideoCall
 import com.ranjan.somiq.navigation.AppNavGraph.VoiceCall
-import com.ranjan.somiq.notifications.NotificationsScreen
+import com.ranjan.somiq.notifications.NotificationsScreenHost
 import com.ranjan.somiq.profile.ui.ProfileScreenHost
 import com.ranjan.somiq.createpost.CreatePostScreenHost
 import com.ranjan.somiq.createstory.CreateStoryScreenHost
@@ -141,7 +141,9 @@ fun EntryProviderScope<NavKey>.homeEntries(backStack: NavBackStack<NavKey>) {
     }
 
     entry<Notifications> {
-        NotificationsScreen()
+        NotificationsScreenHost(
+            onBackClick = { backStack.removeLastOrNull() },
+        )
     }
 
     entry<Collections> {

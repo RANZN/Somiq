@@ -3,96 +3,107 @@ package com.ranjan.somiq.notifications
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.ranjan.somiq.app.home.data.model.NotificationResponse
+import com.ranjan.somiq.core.platform.isDesktop
 import com.ranjan.somiq.core.presentation.error.asString
+import com.ranjan.somiq.core.resources.*
 import com.ranjan.somiq.notifications.NotificationsContract.Intent
-import org.koin.compose.viewmodel.koinViewModel
+import com.ranjan.somiq.notifications.NotificationsContract.UiState
+import org.jetbrains.compose.resources.stringResource
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsScreen(
-    modifier: Modifier = Modifier
+    uiState: UiState,
+    onIntent: (Intent) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val viewModel: NotificationsViewModel = koinViewModel()
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) {
-        viewModel.handleIntent(Intent.LoadNotifications)
-        viewModel.handleIntent(Intent.LoadUnreadCount)
-    }
     Scaffold(
+        modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text("Notifications") },
+                title = { Text(stringResource(Res.string.notifications_title)) },
+                navigationIcon = {
+                    if (isDesktop) {
+                        IconButton(onClick = { onIntent(Intent.NavigateBack) }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(Res.string.action_back),
+                            )
+                        }
+                    }
+                },
                 actions = {
                     if (uiState.unreadCount > 0) {
                         TextButton(
-                            onClick = { viewModel.handleIntent(Intent.MarkAllAsRead) }
+                            onClick = { onIntent(Intent.MarkAllAsRead) }
                         ) {
-                            Text("Mark all read")
+                            Text(stringResource(Res.string.notifications_mark_all_read))
                         }
                     }
-                }
+                },
             )
-        }
+        },
     ) { paddingValues ->
         when {
-            uiState.isLoading && uiState.notifications.isEmpty() -> {
+            uiState.showLoading -> {
                 Box(
-                    modifier = modifier
+                    modifier = Modifier
                         .fillMaxSize()
                         .padding(paddingValues),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator()
                 }
             }
-            uiState.error != null && uiState.notifications.isEmpty() -> {
+
+            uiState.showError -> {
                 Box(
-                    modifier = modifier
+                    modifier = Modifier
                         .fillMaxSize()
                         .padding(paddingValues),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        val errorRes = uiState.error
-                        if (errorRes != null) {
+                        uiState.error?.let { appError ->
                             Text(
-                                text = errorRes.asString(),
+                                text = appError.asString(),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error
+                                color = MaterialTheme.colorScheme.error,
                             )
                         }
                         Spacer(modifier = Modifier.height(16.dp))
-                        Button(onClick = { viewModel.handleIntent(Intent.Refresh) }) {
-                            Text("Retry")
+                        Button(onClick = { onIntent(Intent.Refresh) }) {
+                            Text(stringResource(Res.string.action_retry))
                         }
                     }
                 }
             }
+
             else -> {
                 LazyColumn(
-                    modifier = modifier
+                    modifier = Modifier
                         .fillMaxSize()
                         .padding(paddingValues),
                     contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(uiState.notifications) { notification ->
+                    items(uiState.notifications, key = { it.id }) { notification ->
                         NotificationItem(
                             notification = notification,
                             onMarkAsRead = {
                                 if (!notification.isRead) {
-                                    viewModel.handleIntent(Intent.MarkAsRead(notification.id))
+                                    onIntent(Intent.MarkAsRead(notification.id))
                                 }
-                            }
+                            },
                         )
                     }
                 }
@@ -100,10 +111,11 @@ fun NotificationsScreen(
         }
     }
 }
+
 @Composable
 private fun NotificationItem(
-    notification: com.ranjan.somiq.app.home.data.model.NotificationResponse,
-    onMarkAsRead: () -> Unit
+    notification: NotificationResponse,
+    onMarkAsRead: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -116,32 +128,41 @@ private fun NotificationItem(
             } else {
                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
             }
-        )
+        ),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = notification.message,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (notification.isRead) FontWeight.Normal else FontWeight.Bold
+                    fontWeight = if (notification.isRead) FontWeight.Normal else FontWeight.Bold,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = notification.actorName,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (!notification.isRead) {
                 TextButton(onClick = onMarkAsRead) {
-                    Text("Mark read")
+                    Text(stringResource(Res.string.notifications_mark_read))
                 }
             }
         }
     }
+}
+
+@Preview
+@Composable
+private fun NotificationsScreenPreview() {
+    NotificationsScreen(
+        uiState = UiState(),
+        onIntent = {},
+    )
 }

@@ -5,6 +5,7 @@ import com.ranjan.somiq.auth.domain.repository.AuthRepository
 import com.ranjan.somiq.auth.domain.usecase.CheckUserIdUseCase
 import com.ranjan.somiq.auth.domain.usecase.CompleteSignupUseCase
 import com.ranjan.somiq.auth.domain.usecase.LogoutUseCase
+import com.ranjan.somiq.auth.domain.usecase.ObserveLoginStatusUseCase
 import com.ranjan.somiq.auth.domain.usecase.VerifyOtpUseCase
 import com.ranjan.somiq.auth.domain.usecase.UserLoginStatus
 import com.ranjan.somiq.auth.ui.completeprofile.CompleteProfileViewModel
@@ -27,6 +28,7 @@ val authModule = module {
         )
     }
     factoryOf(::UserLoginStatus)
+    factoryOf(::ObserveLoginStatusUseCase)
     factoryOf(::VerifyOtpUseCase)
     factoryOf(::CompleteSignupUseCase)
     factoryOf(::CheckUserIdUseCase)

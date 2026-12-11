@@ -12,38 +12,36 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.util.network.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 
 private val baseUrl by lazy { Url(BASE_URL) }
 
+private val apiJson by lazy {
+    Json {
+        prettyPrint = true
+        isLenient = true
+        ignoreUnknownKeys = true
+    }
+}
+
 expect fun createHttpClient(shared: HttpClientConfig<*>.() -> Unit): HttpClient
 
 expect fun createRawHttpClient(shared: HttpClientConfig<*>.() -> Unit): HttpClient
 
-fun createBaseHttpClient(
+private fun createBaseHttpClient(
+    baseApiUrl: Url = baseUrl,
     config: HttpClientConfig<*>.() -> Unit = {}
 ): HttpClient = createHttpClient {
-    setupCommonPlugins()
-    config()
-}
-
-fun HttpClientConfig<*>.setupCommonPlugins() {
     install(ContentNegotiation) {
-        json(
-            Json {
-                prettyPrint = true
-                isLenient = true
-                ignoreUnknownKeys = true
-            },
-            contentType = ContentType.Application.Json
-        )
+        json(apiJson, contentType = ContentType.Application.Json)
     }
 
     defaultRequest {
         url {
-            takeFrom(baseUrl)
-            protocol = URLProtocol.HTTPS
+            takeFrom(baseApiUrl)
+            protocol = baseApiUrl.protocol
         }
     }
 
@@ -57,6 +55,9 @@ fun HttpClientConfig<*>.setupCommonPlugins() {
     HttpResponseValidator {
         handleResponseExceptionWithRequest { cause, _ ->
             throw when (cause) {
+                is CancellationException -> cause
+                is ApiException -> cause
+                is NetworkException -> cause
                 is UnresolvedAddressException -> NetworkException.NoNetwork()
                 is ConnectTimeoutException -> NetworkException.Timeout()
                 is SocketTimeoutException -> NetworkException.Timeout()
@@ -75,9 +76,10 @@ fun HttpClientConfig<*>.setupCommonPlugins() {
             }
         }
     }
+    config()
 }
 
-fun provideNonAuthHttpClient(): HttpClient = createBaseHttpClient()
+fun provideNonAuthHttpClient(baseApiUrl: Url = baseUrl): HttpClient = createBaseHttpClient(baseApiUrl)
 
 /**
  * Dedicated HttpClient for image loading (Coil).
@@ -94,31 +96,48 @@ fun provideImageHttpClient(): HttpClient = createRawHttpClient {
     }
 }
 
+fun HttpClient.clearCachedAuthTokens() = clearAuthTokens()
+
 fun provideAuthHttpClient(
     tokenProvider: TokenProvider,
-    tokenRefresher: TokenRefresher
-): HttpClient = createBaseHttpClient {
+    tokenRefresher: TokenRefresher,
+    baseApiUrl: Url = baseUrl,
+): HttpClient = createBaseHttpClient(baseApiUrl) {
     install(Auth) {
         bearer {
             loadTokens {
                 val accessToken = tokenProvider.getAccessToken()
                 val refreshToken = tokenProvider.getRefreshToken()
 
-                if (accessToken == null) return@loadTokens null
-                BearerTokens(accessToken, refreshToken)
+                if (accessToken.isNullOrBlank() && refreshToken.isNullOrBlank()) {
+                    return@loadTokens null
+                }
+                BearerTokens(accessToken.orEmpty(), refreshToken)
             }
 
             refreshTokens {
-                val requestHost = response.request.url.host
-                if (baseUrl.host != requestHost) return@refreshTokens null
+                val requestUrl = response.request.url
+                if (!isSameOrigin(requestUrl.host, requestUrl.protocol, baseApiUrl)) {
+                    return@refreshTokens null
+                }
 
-                val newTokens =
-                    tokenRefresher.tryRefresh(oldTokens?.refreshToken) ?: return@refreshTokens null
+                val refreshToken = oldTokens?.refreshToken ?: tokenProvider.getRefreshToken()
+                val newTokens = tokenRefresher.tryRefresh(refreshToken)
+                if (newTokens == null) {
+                    if (tokenProvider.getRefreshToken().isNullOrBlank()) {
+                        response.call.client.clearCachedAuthTokens()
+                    }
+                    return@refreshTokens null
+                }
                 BearerTokens(newTokens.accessToken, newTokens.refreshToken)
             }
+
             sendWithoutRequest { request ->
-                request.url.host == baseUrl.host && request.url.protocol == URLProtocol.HTTPS
+                isSameOrigin(request.url.host, request.url.protocol, baseApiUrl)
             }
         }
     }
 }
+
+private fun isSameOrigin(host: String, protocol: URLProtocol, target: Url): Boolean =
+    host == target.host && protocol == target.protocol

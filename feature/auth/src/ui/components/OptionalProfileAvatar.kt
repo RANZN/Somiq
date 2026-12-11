@@ -18,6 +18,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.ranjan.somiq.core.presentation.component.AppAsyncImage
+import com.ranjan.somiq.core.resources.Res
+import com.ranjan.somiq.core.resources.photo_optional_tap_to_add
+import com.ranjan.somiq.core.resources.profile_photo_content_description
+import org.jetbrains.compose.resources.stringResource
 
 private fun nameInitialLetter(name: String): String {
     val trimmed = name.trim()
@@ -50,7 +54,7 @@ fun OptionalProfileAvatar(
             if (!profilePictureUrl.isNullOrBlank()) {
                 AppAsyncImage(
                     imageUrl = profilePictureUrl,
-                    contentDescription = "Profile photo",
+                    contentDescription = stringResource(Res.string.profile_photo_content_description),
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
                     error = {
@@ -62,7 +66,7 @@ fun OptionalProfileAvatar(
             }
         }
         Text(
-            text = "Photo optional — tap to add",
+            text = stringResource(Res.string.photo_optional_tap_to_add),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp),

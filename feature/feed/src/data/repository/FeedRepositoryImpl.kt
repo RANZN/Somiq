@@ -6,6 +6,7 @@ import com.ranjan.somiq.feed.data.model.*
 import com.ranjan.somiq.feed.data.mapper.*
 import com.ranjan.somiq.feed.domain.model.CreatePostRequest
 import com.ranjan.somiq.feed.domain.model.Post
+import com.ranjan.somiq.feed.domain.model.PostLiker
 import com.ranjan.somiq.feed.domain.model.ToggleResponse
 import com.ranjan.somiq.feed.domain.model.UpdatePostRequest
 import com.ranjan.somiq.feed.domain.repository.FeedRepository
@@ -191,6 +192,15 @@ class FeedRepositoryImpl(
             apiCall = { httpClient.delete("v1/posts/$postId") },
             onSuccess = {
                 cache.removePost(postId)
+            }
+        )
+    }
+
+    override suspend fun getPostLikes(postId: String): Result<List<PostLiker>> {
+        return safeApiCall(
+            apiCall = { httpClient.get("v1/posts/$postId/likes") },
+            onSuccess = { response ->
+                response.body<PaginationResult<PostLikerDto>>().data.map { it.toDomain() }
             }
         )
     }

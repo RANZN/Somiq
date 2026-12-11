@@ -1,6 +1,6 @@
-package com.ranjan.somiq.app.postDetail.domain.usecase
+package com.ranjan.somiq.feed.domain.usecase
 
-import com.ranjan.somiq.app.postDetail.domain.repository.CommentRepository
+import com.ranjan.somiq.feed.domain.repository.CommentRepository
 
 class ToggleCommentLikeUseCase(
     private val commentRepository: CommentRepository

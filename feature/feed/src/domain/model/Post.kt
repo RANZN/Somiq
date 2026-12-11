@@ -46,3 +46,12 @@ data class CreateStoryRequest(
     val mediaUrl: String,
     val mediaType: MediaType
 )
+
+@Stable
+data class PostLiker(
+    val userId: String,
+    val name: String,
+    val username: String? = null,
+    val profilePictureUrl: String? = null,
+    val bio: String? = null,
+)

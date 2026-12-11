@@ -1,33 +1,48 @@
-This is a Kotlin Multiplatform project targeting Android, Desktop (JVM), iOS, Web, built with
-the [Kotlin Toolchain](https://kotlin-toolchain.org/dev/).
+# Somiq
 
-- [/androidApp](./androidApp) contains the Android application.
-- [/desktopApp](./desktopApp) contains the desktop (JVM) application.
-- [/iosApp](./iosApp) contains the iOS application.
-- [/shared](./shared) holds the code shared across your applications — Compose UI, business logic, and platform-specific
-  implementations. [src](./shared/src) is for common code; the sibling `src@<platform>` folders (for example
-  `src@android`) hold code compiled only for the platform named in the folder.
-- [/webApp](./webApp) contains the web application, compiled to WebAssembly with Kotlin/Wasm.
-
-The `kotlin` (macOS/Linux) and `kotlin.bat` (Windows) scripts in the project root are self-bootstrapping wrappers for
-the Kotlin Toolchain: they download the pinned toolchain version on first use, so no separate installation is required.
-Build the whole project with `./kotlin build`.
-
-### Running
-
-Use the run configurations provided by the run widget in your IDE's toolbar. You can also run each module from the
-command line:
-
-- Android app: `./kotlin run -m androidApp`
-- Desktop app: `./kotlin run -m desktopApp`
-- iOS app: `./kotlin run -m iosApp`
-- Web app: `./kotlin run -m webApp`
-
-### Testing
-
-Run the project's tests with `./kotlin test`, or `./kotlin test -m <module>` for a single module.
+**Somiq** is a social and messaging application built with **Kotlin Multiplatform** and **Compose Multiplatform**, targeting **Android**, **Desktop (JVM)**, and **iOS** using the [Kotlin Toolchain](https://kotlin-toolchain.org/dev/) (Amper).
 
 ---
 
-Learn more
-about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html), [Kotlin Toolchain](https://kotlin-toolchain.org/dev/), [Compose Multiplatform](https://kotlinlang.org/compose-multiplatform/), [Kotlin/Wasm](https://kotl.in/wasm/).
+## Tech Stack
+
+- **Language & Build:** Kotlin (`2.4.21`), Amper (`project.yaml` / `module.yaml`), Kotlin Toolchain wrapper (`./kotlin`)
+- **UI:** Compose Multiplatform, Material 3, Navigation 3 (`NavKey` + `NavDisplay`), Coil 3
+- **Architecture:** MVI (`Contract`, `BaseViewModel`, `ScreenHost`, stateless `Screen`), Koin DI
+- **Networking & Storage:** Ktor Client (with Bearer auth & mutex-guarded refresh), Kotlinx Serialization, DataStore Preferences, Room
+
+---
+
+## Project Structure
+
+| Path | Description |
+|------|-------------|
+| [`core`](./core) | Shared infrastructure: Ktor HTTP clients, `safeApiCall`, token/device storage, `BaseViewModel`, `AppError`/`UiText`, `LocalSnackbar`/`collectEffects`, Coil `AppImageLoaderFactory`, `MediaPicker`, and common UI components. |
+| [`feature/auth`](./feature/auth) | Unified phone → OTP onboarding, device-bound sessions, and profile completion with username availability checks and avatar upload. |
+| [`feature/feed`](./feature/feed) | Cursor-paginated home feed, stories strip & story viewer, comments/likes bottom sheets, and `InMemoryPostCache`. |
+| [`feature/content-creation`](./feature/content-creation) | Multi-image post creation, background `PostUploadManager`, post editing/deletion, and story creation. |
+| [`feature/media-editor`](./feature/media-editor) | Nondestructive cross-platform image editor (crop/rotate/flip, filters, color adjustments, draw strokes, text overlays). |
+| [`feature/profile`](./feature/profile) | Own and user profiles with parallel collection loading and live cache sync. |
+| [`feature/media`](./feature/media) | Vertical reels feed. |
+| [`feature/chat`](./feature/chat) | Chat list, conversation, voice call, and video call UI/navigation scaffolding. |
+| [`shared`](./shared) | App shell (`App()`), theme, Navigation 3 graph & back-stack serialization, Koin module aggregation, Room DB, splash, home tabs, post detail, search, collections, and notifications. |
+| [`androidApp`](./androidApp), [`desktopApp`](./desktopApp), [`iosApp`](./iosApp) | Thin platform entry points for Android, Desktop (JVM), and iOS. |
+
+---
+
+## Build, Run & Test
+
+The `./kotlin` (macOS/Linux) and `kotlin.bat` (Windows) scripts download and run the pinned Kotlin Toolchain automatically.
+
+- **Build all modules:** `./kotlin build`
+- **Run Android app:** `./kotlin run -m androidApp`
+- **Run Desktop app:** `./kotlin run -m desktopApp`
+- **Run iOS app:** `./kotlin run -m iosApp`
+- **Run tests:** `./kotlin test` (or target a module/platform, e.g. `./kotlin test -m auth -p jvm`)
+
+---
+
+## Documentation
+
+- **[Architecture & New Feature Guide](./.docs/ARCHITECTURE.md)** — Module layout, MVI contracts, ViewModel `uiState` with Kotlin explicit backing fields, `ScreenHost`/`Screen` pattern, snackbars, error handling, Navigation 3, and DI.
+- **[Features & Logic Catalog](./.docs/FEATURES.md)** — Feature-by-feature breakdown of implemented screens and underlying logic.

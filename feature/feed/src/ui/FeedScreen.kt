@@ -1,8 +1,10 @@
 package com.ranjan.somiq.feed.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -32,9 +34,11 @@ import androidx.compose.ui.unit.dp
 import com.ranjan.somiq.core.presentation.error.asString
 import com.ranjan.somiq.feed.ui.FeedContract.Intent
 import com.ranjan.somiq.feed.ui.FeedContract.UiState
+import com.ranjan.somiq.feed.ui.components.CommentsBottomSheet
+import com.ranjan.somiq.feed.ui.components.LikesBottomSheet
+import com.ranjan.somiq.feed.ui.components.PaginatedLazyList
 import com.ranjan.somiq.feed.ui.components.PostItem
 import com.ranjan.somiq.feed.ui.components.StoriesSection
-import com.ranjan.somiq.feed.ui.components.PaginatedLazyList
 import com.ranjan.somiq.feed.ui.components.UploadProgressBanner
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -45,7 +49,11 @@ fun FeedScreen(
     scrollToTopTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
         when {
             uiState.showLoading -> {
                 Box(
@@ -107,6 +115,7 @@ fun FeedScreen(
                     modifier = Modifier.fillMaxSize(),
                     listState = listState,
                     key = { it.id },
+                    contentPadding = PaddingValues(bottom = 84.dp),
                     isRefreshing = uiState.refreshing,
                     onRefresh = { onIntent(Intent.RefreshFeed) },
                     topContent = {
@@ -132,6 +141,8 @@ fun FeedScreen(
                     itemContent = { post ->
                         PostItem(
                             post = post,
+                            onPostClick = { onIntent(Intent.OnPostClick(post.id)) },
+                            onLikesClick = { onIntent(Intent.OnLikesClick(post.id)) },
                             onLikeClick = { onIntent(Intent.ToggleLike(post.id)) },
                             onCommentClick = { onIntent(Intent.OnCommentClick(post.id)) },
                             onShareClick = { onIntent(Intent.OnShareClick(post.id)) },
@@ -226,6 +237,39 @@ fun FeedScreen(
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    val commentsPost = uiState.commentsSheetPost
+    if (commentsPost != null) {
+        CommentsBottomSheet(
+            comments = uiState.comments,
+            isLoading = uiState.isLoadingComments,
+            isPosting = uiState.isPostingComment,
+            commentText = uiState.commentDraft,
+            commentsDisabled = commentsPost.commentsDisabled,
+            onCommentTextChange = { onIntent(Intent.UpdateCommentDraft(it)) },
+            onPostComment = { onIntent(Intent.SubmitComment) },
+            onToggleCommentLike = { onIntent(Intent.ToggleCommentLike(it)) },
+            onAuthorClick = { userId ->
+                onIntent(Intent.DismissCommentsSheet)
+                onIntent(Intent.OnUserClick(userId))
+            },
+            onDismiss = { onIntent(Intent.DismissCommentsSheet) },
+        )
+    }
+
+    val likesPost = uiState.likesSheetPost
+    if (likesPost != null) {
+        LikesBottomSheet(
+            likers = uiState.postLikers,
+            totalLikesCount = likesPost.likesCount,
+            isLoading = uiState.isLoadingLikes,
+            onUserClick = { userId ->
+                onIntent(Intent.DismissLikesSheet)
+                onIntent(Intent.OnUserClick(userId))
+            },
+            onDismiss = { onIntent(Intent.DismissLikesSheet) },
         )
     }
 }

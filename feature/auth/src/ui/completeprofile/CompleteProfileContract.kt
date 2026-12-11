@@ -44,6 +44,7 @@ object CompleteProfileContract {
                 /** Username format is valid but availability hasn’t been confirmed yet. */
                 object AvailabilityNotChecked : UserId
                 object Unavailable : UserId
+                object CheckFailed : UserId
             }
             sealed interface Email : Error {
                 object InvalidFormat : Email

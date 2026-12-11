@@ -7,10 +7,14 @@ import com.ranjan.somiq.core.presentation.error.toAppError
 import com.ranjan.somiq.core.presentation.viewmodel.BaseViewModel
 import com.ranjan.somiq.feed.data.cache.PostCacheEvent
 import com.ranjan.somiq.feed.domain.repository.FeedRepository
+import com.ranjan.somiq.feed.domain.usecase.CreateCommentUseCase
 import com.ranjan.somiq.feed.domain.usecase.DeletePostUseCase
+import com.ranjan.somiq.feed.domain.usecase.GetCommentsUseCase
 import com.ranjan.somiq.feed.domain.usecase.GetFeedPageUseCase
+import com.ranjan.somiq.feed.domain.usecase.GetPostLikesUseCase
 import com.ranjan.somiq.feed.domain.usecase.GetStoriesUseCase
 import com.ranjan.somiq.feed.domain.usecase.ToggleBookmarkUseCase
+import com.ranjan.somiq.feed.domain.usecase.ToggleCommentLikeUseCase
 import com.ranjan.somiq.feed.domain.usecase.ToggleLikeUseCase
 import com.ranjan.somiq.feed.ui.FeedContract.Effect
 import com.ranjan.somiq.feed.ui.FeedContract.Intent
@@ -26,6 +30,10 @@ class FeedViewModel(
     private val toggleLikeUseCase: ToggleLikeUseCase,
     private val toggleBookmarkUseCase: ToggleBookmarkUseCase,
     private val deletePostUseCase: DeletePostUseCase,
+    private val getCommentsUseCase: GetCommentsUseCase,
+    private val createCommentUseCase: CreateCommentUseCase,
+    private val toggleCommentLikeUseCase: ToggleCommentLikeUseCase,
+    private val getPostLikesUseCase: GetPostLikesUseCase,
     private val feedRepository: FeedRepository,
     private val authStateManager: AuthStateManager,
     private val postUploadService: PostUploadService
@@ -51,6 +59,11 @@ class FeedViewModel(
         viewModelScope.launch {
             feedRepository.postEvents.collect { event ->
                 when (event) {
+                    is PostCacheEvent.Created -> _uiState.update { state ->
+                        state.copy(
+                            posts = listOf(event.post) + state.posts.filterNot { it.id == event.post.id }
+                        )
+                    }
                     is PostCacheEvent.Updated -> _uiState.update { state ->
                         state.copy(
                             posts = state.posts.map { if (it.id == event.post.id) event.post else it }
@@ -68,10 +81,7 @@ class FeedViewModel(
     private fun observeUploadState() {
         viewModelScope.launch {
             postUploadService.uploadState.collect { uploadState ->
-                _uiState.update {it.copy(uploadState = uploadState) }
-                if (uploadState is com.ranjan.somiq.core.domain.UploadState.Success) {
-                    refreshFeed()
-                }
+                _uiState.update { it.copy(uploadState = uploadState) }
             }
         }
     }
@@ -85,7 +95,23 @@ class FeedViewModel(
                 is Intent.ToggleLike -> toggleLike(intent.postId)
                 is Intent.ToggleBookmark -> toggleBookmark(intent.postId)
                 is Intent.OnPostClick -> emitEffect(Effect.NavigateToPost(intent.postId))
-                is Intent.OnCommentClick -> emitEffect(Effect.NavigateToComments(intent.postId))
+                is Intent.OnCommentClick -> openComments(intent.postId)
+                is Intent.DismissCommentsSheet -> _uiState.update {
+                    it.copy(
+                        commentsSheetPost = null,
+                        comments = emptyList(),
+                        commentDraft = "",
+                        isLoadingComments = false,
+                        isPostingComment = false,
+                    )
+                }
+                is Intent.UpdateCommentDraft -> _uiState.update { it.copy(commentDraft = intent.text) }
+                is Intent.SubmitComment -> submitComment()
+                is Intent.ToggleCommentLike -> toggleCommentLike(intent.commentId)
+                is Intent.OnLikesClick -> openLikes(intent.postId)
+                is Intent.DismissLikesSheet -> _uiState.update {
+                    it.copy(likesSheetPost = null, postLikers = emptyList(), isLoadingLikes = false)
+                }
                 is Intent.OnShareClick -> emitEffect(Effect.ShowShareDialog(intent.postId))
                 is Intent.OnMoreClick -> {
                     val targetPost = uiState.value.posts.find { it.id == intent.postId }
@@ -298,6 +324,129 @@ class FeedViewModel(
                     )
                 }
                 showSnackbar(FeedContract.ScreenError.ToggleBookmarkFailed)
+            }
+        )
+    }
+
+    private suspend fun openComments(postId: String) {
+        val targetPost = uiState.value.posts.find { it.id == postId } ?: return
+        _uiState.update {
+            it.copy(
+                commentsSheetPost = targetPost,
+                comments = emptyList(),
+                isLoadingComments = true,
+                commentDraft = "",
+            )
+        }
+        getCommentsUseCase(postId = postId).fold(
+            onSuccess = { loaded ->
+                _uiState.update { state ->
+                    if (state.commentsSheetPost?.id == postId) {
+                        state.copy(comments = loaded, isLoadingComments = false)
+                    } else {
+                        state
+                    }
+                }
+            },
+            onFailure = { error ->
+                _uiState.update { it.copy(isLoadingComments = false) }
+                showSnackbar(error.toAppError(FeedContract.ScreenError.LoadCommentsFailed))
+            }
+        )
+    }
+
+    private suspend fun submitComment() {
+        val postId = uiState.value.commentsSheetPost?.id ?: return
+        val content = uiState.value.commentDraft.trim()
+        if (content.isEmpty() || uiState.value.isPostingComment) return
+
+        _uiState.update { it.copy(isPostingComment = true) }
+        createCommentUseCase(postId = postId, content = content).fold(
+            onSuccess = { created ->
+                _uiState.update { state ->
+                    if (state.commentsSheetPost?.id == postId) {
+                        state.copy(
+                            comments = state.comments + created,
+                            commentDraft = "",
+                            isPostingComment = false,
+                        )
+                    } else {
+                        state.copy(isPostingComment = false)
+                    }
+                }
+            },
+            onFailure = { error ->
+                _uiState.update { it.copy(isPostingComment = false) }
+                showSnackbar(error.toAppError(FeedContract.ScreenError.PostCommentFailed))
+            }
+        )
+    }
+
+    private suspend fun toggleCommentLike(commentId: String) {
+        val postId = uiState.value.commentsSheetPost?.id ?: return
+        _uiState.update { state ->
+            state.copy(
+                comments = state.comments.map { comment ->
+                    if (comment.id == commentId) {
+                        val nextLiked = !comment.isLiked
+                        comment.copy(
+                            isLiked = nextLiked,
+                            likesCount = (comment.likesCount + if (nextLiked) 1 else -1).coerceAtLeast(0),
+                        )
+                    } else {
+                        comment
+                    }
+                }
+            )
+        }
+        toggleCommentLikeUseCase(commentId).fold(
+            onSuccess = {
+                getCommentsUseCase(postId = postId).onSuccess { refreshed ->
+                    _uiState.update { state ->
+                        if (state.commentsSheetPost?.id == postId) {
+                            state.copy(comments = refreshed)
+                        } else {
+                            state
+                        }
+                    }
+                }
+            },
+            onFailure = { error ->
+                showSnackbar(error.toAppError(FeedContract.ScreenError.ToggleCommentLikeFailed))
+                getCommentsUseCase(postId = postId).onSuccess { refreshed ->
+                    _uiState.update { state ->
+                        if (state.commentsSheetPost?.id == postId) {
+                            state.copy(comments = refreshed)
+                        } else {
+                            state
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    private suspend fun openLikes(postId: String) {
+        val targetPost = uiState.value.posts.find { it.id == postId } ?: return
+        _uiState.update {
+            it.copy(
+                likesSheetPost = targetPost,
+                postLikers = emptyList(),
+                isLoadingLikes = true,
+            )
+        }
+        getPostLikesUseCase(postId).fold(
+            onSuccess = { likers ->
+                _uiState.update { state ->
+                    if (state.likesSheetPost?.id == postId) {
+                        state.copy(postLikers = likers, isLoadingLikes = false)
+                    } else {
+                        state
+                    }
+                }
+            },
+            onFailure = {
+                _uiState.update { it.copy(isLoadingLikes = false) }
             }
         )
     }

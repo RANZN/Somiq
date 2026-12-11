@@ -2,6 +2,7 @@ package com.ranjan.somiq.auth.ui.completeprofile
 
 import com.ranjan.somiq.core.presentation.model.UiText
 import com.ranjan.somiq.core.resources.Res
+import com.ranjan.somiq.core.resources.could_not_check_username
 import com.ranjan.somiq.core.resources.could_not_save_profile
 import com.ranjan.somiq.core.resources.invalid_email
 import com.ranjan.somiq.core.resources.name_required
@@ -27,6 +28,8 @@ fun CompleteProfileContract.UiState.Error.getMessage(): UiText = when (this) {
         UiText.Resource(Res.string.username_availability_not_checked)
     CompleteProfileContract.UiState.Error.UserId.Unavailable ->
         UiText.Resource(Res.string.username_unavailable)
+    CompleteProfileContract.UiState.Error.UserId.CheckFailed ->
+        UiText.Resource(Res.string.could_not_check_username)
 
     CompleteProfileContract.UiState.Error.Email.InvalidFormat -> UiText.Resource(Res.string.invalid_email)
 

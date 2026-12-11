@@ -2,9 +2,9 @@ package com.ranjan.somiq.app.postDetail.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ranjan.somiq.app.postDetail.ui.PostDetailContract.Effect
 import com.ranjan.somiq.app.postDetail.ui.PostDetailContract.Intent
 import com.ranjan.somiq.core.presentation.util.collectEffects
@@ -16,6 +16,7 @@ fun PostDetailHostScreen(
     postId: String,
     onBackClick: () -> Unit,
     onNavigateToEditPost: (String) -> Unit = {},
+    onNavigateToUser: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val viewModel: PostDetailViewModel = koinViewModel(parameters = { parametersOf(postId) })
@@ -25,10 +26,9 @@ fun PostDetailHostScreen(
     }
     viewModel.collectEffects { effect ->
         when (effect) {
-            is Effect.CommentPosted -> {
-                // Handle success
-            }
+            is Effect.CommentPosted -> Unit
             is Effect.NavigateToEditPost -> onNavigateToEditPost(effect.postId)
+            is Effect.NavigateToUser -> onNavigateToUser(effect.userId)
             is Effect.PostDeleted -> onBackClick()
         }
     }

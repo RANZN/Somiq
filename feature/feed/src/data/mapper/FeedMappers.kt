@@ -78,3 +78,11 @@ fun ToggleResponseDto.toDomain(): ToggleResponse = ToggleResponse(
     likesCount = likesCount,
     bookmarksCount = bookmarksCount
 )
+
+fun PostLikerDto.toDomain(): PostLiker = PostLiker(
+    userId = userId,
+    name = name,
+    username = username,
+    profilePictureUrl = profilePictureUrl,
+    bio = bio,
+)

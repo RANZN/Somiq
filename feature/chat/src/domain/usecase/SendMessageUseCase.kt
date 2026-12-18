@@ -1,11 +1,29 @@
 package com.ranjan.somiq.chat.domain.usecase
 
-import com.ranjan.somiq.chat.data.model.Message
+import com.ranjan.somiq.chat.domain.model.ChatMessage
+import com.ranjan.somiq.chat.domain.model.MessageType
 import com.ranjan.somiq.chat.domain.repository.ChatRepository
 
 class SendMessageUseCase(
-    private val chatRepository: ChatRepository
+    private val chatRepository: ChatRepository,
 ) {
-    suspend operator fun invoke(receiverId: String, content: String): Result<Message> =
-        chatRepository.sendMessage(receiverId, content)
+    suspend operator fun invoke(
+        conversationId: String,
+        content: String,
+        type: MessageType = MessageType.TEXT,
+        clientMessageId: String,
+    ): Result<ChatMessage> = chatRepository.sendMessage(
+        conversationId = conversationId,
+        content = content,
+        type = type,
+        clientMessageId = clientMessageId,
+    )
+
+    suspend fun retry(
+        conversationId: String,
+        clientMessageId: String,
+    ): Result<ChatMessage> = chatRepository.retryFailedMessage(
+        conversationId = conversationId,
+        clientMessageId = clientMessageId,
+    )
 }

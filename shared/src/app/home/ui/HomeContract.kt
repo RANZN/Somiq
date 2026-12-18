@@ -23,7 +23,11 @@ object HomeContract {
         data class NavigateToSettings(val userId: String) : Intent
         data class NavigateToFollowers(val userId: String) : Intent
         data class NavigateToFollowing(val userId: String) : Intent
-        data class NavigateToConversation(val userId: String) : Intent
+        data class NavigateToConversation(
+            val conversationId: String,
+            val otherUserId: String? = null,
+            val title: String? = null,
+        ) : Intent
         data object NavigateToNotifications : Intent
         data object CreatePost : Intent
         data class NavigateToEditPost(val postId: String) : Intent
@@ -43,7 +47,11 @@ object HomeContract {
         data class NavigateToSettings(val userId: String) : Effect
         data class NavigateToFollowers(val userId: String) : Effect
         data class NavigateToFollowing(val userId: String) : Effect
-        data class NavigateToConversation(val userId: String) : Effect
+        data class NavigateToConversation(
+            val conversationId: String,
+            val otherUserId: String? = null,
+            val title: String? = null,
+        ) : Effect
         data object NavigateToNotifications : Effect
         data object NavigateToCreatePost : Effect
         data class NavigateToEditPost(val postId: String) : Effect

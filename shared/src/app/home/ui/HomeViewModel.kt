@@ -57,7 +57,13 @@ class HomeViewModel(
                 is Intent.NavigateToSettings -> emitEffect(NavigateToSettings(intent.userId))
                 is Intent.NavigateToFollowers -> emitEffect(NavigateToFollowers(intent.userId))
                 is Intent.NavigateToFollowing -> emitEffect(NavigateToFollowing(intent.userId))
-                is Intent.NavigateToConversation -> emitEffect(NavigateToConversation(intent.userId))
+                is Intent.NavigateToConversation -> emitEffect(
+                    NavigateToConversation(
+                        conversationId = intent.conversationId,
+                        otherUserId = intent.otherUserId,
+                        title = intent.title,
+                    )
+                )
                 Intent.NavigateToNotifications -> emitEffect(NavigateToNotifications)
                 Intent.CreatePost -> emitEffect(NavigateToCreatePost)
                 is Intent.NavigateToEditPost -> emitEffect(NavigateToEditPost(intent.postId))

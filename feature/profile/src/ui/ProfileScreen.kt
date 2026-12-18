@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -53,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ranjan.somiq.core.presentation.component.AppAsyncImage
 import com.ranjan.somiq.core.presentation.error.asString
+import com.ranjan.somiq.core.resources.Res
+import com.ranjan.somiq.core.resources.chat_message_user
 import com.ranjan.somiq.feed.domain.model.Post
 import com.ranjan.somiq.feed.domain.model.Story
 import com.ranjan.somiq.feed.ui.components.UserAvatar
@@ -66,6 +69,7 @@ fun ProfileScreen(
     uiState: UiState,
     onIntent: (Intent) -> Unit,
     onPostClick: (String) -> Unit = {},
+    onMessageClick: (() -> Unit)? = null,
     scrollToTopTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
@@ -147,6 +151,7 @@ fun ProfileScreen(
                                 profile = profile,
                                 stories = uiState.myStories,
                                 actualPostsCount = uiState.myPosts.size,
+                                onMessageClick = onMessageClick,
                             )
                         }
 
@@ -260,6 +265,7 @@ private fun ProfileHeaderSection(
     profile: ProfileResponse,
     stories: List<Story>,
     actualPostsCount: Int,
+    onMessageClick: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -325,6 +331,17 @@ private fun ProfileHeaderSection(
                     ProfileStat(displayedPosts.toString(), "Posts")
                     ProfileStat(profile.followersCount.toString(), "Followers")
                     ProfileStat(profile.followingCount.toString(), "Following")
+                }
+            }
+
+            if (onMessageClick != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = onMessageClick,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(org.jetbrains.compose.resources.stringResource(Res.string.chat_message_user))
                 }
             }
 

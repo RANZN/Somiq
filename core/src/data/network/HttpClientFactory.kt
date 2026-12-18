@@ -8,6 +8,7 @@ import io.ktor.client.plugins.auth.*
 import io.ktor.client.plugins.auth.providers.*
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.plugins.logging.*
+import io.ktor.client.plugins.websocket.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
@@ -93,6 +94,21 @@ fun provideImageHttpClient(): HttpClient = createRawHttpClient {
         connectTimeoutMillis = 15_000
         requestTimeoutMillis = 30_000
         socketTimeoutMillis = 30_000
+    }
+}
+
+/**
+ * Dedicated HttpClient for WebSocket connections (e.g. `/v1/chat/ws`).
+ * Omits ContentNegotiation, API error validators, and Chucker so the 101 Switching Protocols
+ * upgrade and long-lived frames work cleanly across OkHttp, CIO, and Darwin.
+ */
+fun provideWebSocketHttpClient(): HttpClient = createRawHttpClient {
+    expectSuccess = false
+    install(WebSockets) {
+        pingIntervalMillis = 15_000
+    }
+    install(HttpTimeout) {
+        connectTimeoutMillis = 15_000
     }
 }
 

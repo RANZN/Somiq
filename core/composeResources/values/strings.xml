@@ -94,4 +94,42 @@
     <string name="profile">Profile</string>
     <string name="chats">Chats</string>
 
+    <string name="chat_new_message">New message</string>
+    <string name="chat_no_conversations">No conversations yet</string>
+    <string name="chat_no_conversations_subtitle">Start a conversation with someone on SomiQ</string>
+    <string name="chat_start_conversation">Start a chat</string>
+    <string name="chat_tap_to_retry">Tap to retry</string>
+    <string name="chat_message_placeholder">Message</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_attach_image">Attach image</string>
+    <string name="chat_voice_call">Voice call</string>
+    <string name="chat_video_call">Video call</string>
+    <string name="chat_typing">typing…</string>
+    <string name="chat_someone_typing">%1$s is typing…</string>
+    <string name="chat_seen">Seen</string>
+    <string name="chat_sending">Sending…</string>
+    <string name="chat_failed_tap_retry">Failed • Tap to retry</string>
+    <string name="chat_reconnecting">Reconnecting…</string>
+    <string name="chat_connecting">Connecting…</string>
+    <string name="chat_no_messages_yet">No messages yet. Say hello!</string>
+    <string name="chat_load_older_messages">Load older messages</string>
+    <string name="chat_media_image">[Photo]</string>
+    <string name="chat_media_audio">[Audio]</string>
+    <string name="chat_media_file">[File]</string>
+    <string name="chat_group_default_title">Group chat</string>
+    <string name="chat_group_members_count">%1$d members</string>
+    <string name="chat_new_chat_title">New chat</string>
+    <string name="chat_new_group_title">New group</string>
+    <string name="chat_create_group">Create group</string>
+    <string name="chat_group_name_placeholder">Group name (optional)</string>
+    <string name="chat_search_users_placeholder">Search users by name or username</string>
+    <string name="chat_search_users_prompt">Search for people to start chatting</string>
+    <string name="chat_no_users_found">No users found</string>
+    <string name="chat_select_at_least_one_user">Select at least 1 person</string>
+    <string name="chat_message_user">Message</string>
+    <string name="error_failed_to_create_conversation">Failed to start conversation</string>
+    <string name="error_failed_to_upload_attachment">Failed to upload attachment</string>
+    <string name="chat_image_preview_desc">Image attachment</string>
+    <string name="chat_close_preview">Close preview</string>
+
 </resources>

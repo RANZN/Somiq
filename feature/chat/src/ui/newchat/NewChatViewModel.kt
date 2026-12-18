@@ -1,0 +1,156 @@
+package com.ranjan.somiq.chat.ui.newchat
+
+import androidx.lifecycle.viewModelScope
+import com.ranjan.somiq.chat.domain.model.ChatParticipant
+import com.ranjan.somiq.chat.domain.repository.ChatRepository
+import com.ranjan.somiq.chat.domain.usecase.CreateConversationUseCase
+import com.ranjan.somiq.chat.domain.usecase.SearchChatUsersUseCase
+import com.ranjan.somiq.chat.ui.newchat.NewChatContract.Effect
+import com.ranjan.somiq.chat.ui.newchat.NewChatContract.Intent
+import com.ranjan.somiq.chat.ui.newchat.NewChatContract.ScreenError
+import com.ranjan.somiq.chat.ui.newchat.NewChatContract.UiState
+import com.ranjan.somiq.core.presentation.error.toAppError
+import com.ranjan.somiq.core.presentation.model.UiText
+import com.ranjan.somiq.core.presentation.viewmodel.BaseViewModel
+import com.ranjan.somiq.core.resources.Res
+import com.ranjan.somiq.core.resources.chat_select_at_least_one_user
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class NewChatViewModel(
+    private val searchChatUsersUseCase: SearchChatUsersUseCase,
+    private val createConversationUseCase: CreateConversationUseCase,
+    private val chatRepository: ChatRepository,
+) : BaseViewModel<Intent, Effect>() {
+
+    val uiState: StateFlow<UiState>
+        field = MutableStateFlow(UiState())
+
+    private var searchJob: Job? = null
+
+    override fun onIntent(intent: Intent) {
+        when (intent) {
+            is Intent.OnQueryChange -> onQueryChanged(intent.query)
+            Intent.ToggleGroupMode -> uiState.update {
+                it.copy(
+                    isGroupMode = !it.isGroupMode,
+                    selectedUsers = emptyList(),
+                    groupTitle = "",
+                )
+            }
+            is Intent.OnGroupTitleChange -> uiState.update { it.copy(groupTitle = intent.title) }
+            is Intent.OnUserClick -> onUserClicked(intent.user)
+            is Intent.OnRemoveSelectedUser -> uiState.update { state ->
+                state.copy(selectedUsers = state.selectedUsers.filterNot { it.id == intent.userId })
+            }
+            Intent.CreateGroup -> createGroupConversation()
+            Intent.NavigateBack -> emitEffect(Effect.NavigateBack)
+        }
+    }
+
+    private fun onQueryChanged(query: String) {
+        uiState.update { it.copy(query = query, error = null) }
+        searchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            uiState.update { it.copy(users = emptyList(), isSearching = false) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            uiState.update { it.copy(isSearching = true, error = null) }
+            searchChatUsersUseCase(trimmed).fold(
+                onSuccess = { users ->
+                    uiState.update { it.copy(users = users, isSearching = false, error = null) }
+                },
+                onFailure = { e ->
+                    uiState.update {
+                        it.copy(
+                            isSearching = false,
+                            error = e.toAppError(ScreenError.SearchFailed),
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    private fun onUserClicked(user: ChatParticipant) {
+        val state = uiState.value
+        if (state.isGroupMode) {
+            val alreadySelected = state.selectedUsers.any { it.id == user.id }
+            uiState.update { current ->
+                current.copy(
+                    selectedUsers = if (alreadySelected) {
+                        current.selectedUsers.filterNot { it.id == user.id }
+                    } else {
+                        current.selectedUsers + user
+                    }
+                )
+            }
+            return
+        }
+
+        if (state.isCreating) return
+        viewModelScope.launch {
+            uiState.update { it.copy(isCreating = true) }
+            createConversationUseCase.direct(user.id).fold(
+                onSuccess = { conv ->
+                    val uid = chatRepository.getCurrentUserId()
+                    uiState.update { it.copy(isCreating = false) }
+                    emitEffect(
+                        Effect.NavigateToConversation(
+                            conversationId = conv.id,
+                            otherUserId = user.id,
+                            title = conv.displayTitle(uid).ifBlank { user.name },
+                        )
+                    )
+                },
+                onFailure = { e ->
+                    uiState.update { it.copy(isCreating = false) }
+                    showSnackbar(e.toAppError(ScreenError.CreateConversationFailed))
+                },
+            )
+        }
+    }
+
+    private fun createGroupConversation() {
+        val state = uiState.value
+        if (state.isCreating) return
+        if (state.selectedUsers.isEmpty()) {
+            showSnackbar(UiText.Resource(Res.string.chat_select_at_least_one_user))
+            return
+        }
+        viewModelScope.launch {
+            uiState.update { it.copy(isCreating = true) }
+            createConversationUseCase.group(
+                title = state.groupTitle,
+                participantIds = state.selectedUsers.map { it.id },
+            ).fold(
+                onSuccess = { conv ->
+                    val uid = chatRepository.getCurrentUserId()
+                    uiState.update { it.copy(isCreating = false) }
+                    emitEffect(
+                        Effect.NavigateToConversation(
+                            conversationId = conv.id,
+                            otherUserId = null,
+                            title = conv.displayTitle(uid),
+                        )
+                    )
+                },
+                onFailure = { e ->
+                    uiState.update { it.copy(isCreating = false) }
+                    showSnackbar(e.toAppError(ScreenError.CreateConversationFailed))
+                },
+            )
+        }
+    }
+
+    private companion object {
+        const val SEARCH_DEBOUNCE_MS = 350L
+    }
+}

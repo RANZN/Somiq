@@ -26,6 +26,7 @@ object NewChatContract {
     data class UiState(
         val query: String = "",
         val users: List<ChatParticipant> = emptyList(),
+        val recentContacts: List<ChatParticipant> = emptyList(),
         val isGroupMode: Boolean = false,
         val groupTitle: String = "",
         val selectedUsers: List<ChatParticipant> = emptyList(),
@@ -34,10 +35,12 @@ object NewChatContract {
         val error: AppError? = null,
     ) {
         val canCreateGroup: Boolean get() = isGroupMode && selectedUsers.isNotEmpty() && !isCreating
+        val displayedUsers: List<ChatParticipant> get() = if (query.isBlank()) recentContacts else users
     }
 
     sealed interface Intent : BaseUiIntent {
         data class OnQueryChange(val query: String) : Intent
+        data object RetrySearch : Intent
         data object ToggleGroupMode : Intent
         data class OnGroupTitleChange(val title: String) : Intent
         data class OnUserClick(val user: ChatParticipant) : Intent

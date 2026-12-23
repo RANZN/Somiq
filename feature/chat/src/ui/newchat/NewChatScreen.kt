@@ -57,6 +57,7 @@ import com.ranjan.somiq.core.resources.chat_new_group_title
 import com.ranjan.somiq.core.resources.chat_no_users_found
 import com.ranjan.somiq.core.resources.chat_search_users_placeholder
 import com.ranjan.somiq.core.resources.chat_search_users_prompt
+import com.ranjan.somiq.core.resources.chat_tap_to_retry
 import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -196,15 +197,28 @@ fun NewChatScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = uiState.error.asString(),
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .padding(24.dp)
+                                    .clickable { onIntent(Intent.RetrySearch) },
+                            ) {
+                                Text(
+                                    text = uiState.error.asString(),
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    text = stringResource(Res.string.chat_tap_to_retry),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     }
 
-                    uiState.query.isBlank() -> {
+                    uiState.query.isBlank() && uiState.displayedUsers.isEmpty() -> {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
@@ -217,7 +231,7 @@ fun NewChatScreen(
                         }
                     }
 
-                    uiState.users.isEmpty() -> {
+                    uiState.displayedUsers.isEmpty() -> {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
@@ -237,7 +251,7 @@ fun NewChatScreen(
                             contentPadding = PaddingValues(vertical = 8.dp),
                         ) {
                             items(
-                                items = uiState.users,
+                                items = uiState.displayedUsers,
                                 key = { it.id },
                             ) { user ->
                                 val isSelected = user.id in selectedIds

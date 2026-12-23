@@ -417,6 +417,7 @@ class ChatRepositoryImpl(
             apiCall = {
                 httpClient.get("v1/search") {
                     parameter("q", query)
+                    parameter("type", "users")
                 }
             },
             onSuccess = { response ->

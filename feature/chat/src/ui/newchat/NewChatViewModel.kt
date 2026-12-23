@@ -32,9 +32,23 @@ class NewChatViewModel(
 
     private var searchJob: Job? = null
 
+    init {
+        viewModelScope.launch {
+            val currentUserId = chatRepository.getCurrentUserId()
+            chatRepository.conversations.collect { conversations ->
+                val contacts = conversations
+                    .flatMap { it.participants }
+                    .filter { it.id != currentUserId }
+                    .distinctBy { it.id }
+                uiState.update { it.copy(recentContacts = contacts) }
+            }
+        }
+    }
+
     override fun onIntent(intent: Intent) {
         when (intent) {
             is Intent.OnQueryChange -> onQueryChanged(intent.query)
+            Intent.RetrySearch -> onQueryChanged(uiState.value.query)
             Intent.ToggleGroupMode -> uiState.update {
                 it.copy(
                     isGroupMode = !it.isGroupMode,

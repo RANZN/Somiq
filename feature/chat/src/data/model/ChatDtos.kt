@@ -1,7 +1,9 @@
 package com.ranjan.somiq.chat.data.model
 
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNames
 
 @Serializable
 enum class ConversationTypeDto {
@@ -81,8 +83,11 @@ data class ChatSearchResponseDto(
     val users: List<ChatSearchUserDto> = emptyList(),
 )
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ChatSearchUserDto(
+    @SerialName("userId")
+    @JsonNames("id")
     val id: String,
     val name: String,
     val username: String? = null,

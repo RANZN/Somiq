@@ -407,7 +407,7 @@ class ChatRepositoryAndViewModelTest {
                 when {
                     req.method == "GET" && req.path.startsWith("/v1/search") -> StubHttpResponse(
                         200, "OK",
-                        """{"users":[{"id":"user-2","name":"Alex","username":"alex","profilePictureUrl":null}]}"""
+                        """{"users":[{"userId":"user-2","name":"Alex","username":"alex","profilePictureUrl":null}]}"""
                     )
                     req.method == "POST" && req.path == "/v1/conversations" -> StubHttpResponse(
                         201, "Created",

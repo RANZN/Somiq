@@ -1,13 +1,18 @@
 package com.ranjan.somiq.chat.ui.conversation
 
 import androidx.lifecycle.viewModelScope
+import com.ranjan.somiq.chat.domain.model.ChatMessage
 import com.ranjan.somiq.chat.domain.model.MessageStatus
 import com.ranjan.somiq.chat.domain.model.MessageType
+import com.ranjan.somiq.chat.domain.model.ReplyPreview
 import com.ranjan.somiq.chat.domain.repository.ChatRepository
 import com.ranjan.somiq.chat.domain.usecase.CreateConversationUseCase
+import com.ranjan.somiq.chat.domain.usecase.DeleteMessageUseCase
+import com.ranjan.somiq.chat.domain.usecase.EditMessageUseCase
 import com.ranjan.somiq.chat.domain.usecase.GetMessagesUseCase
 import com.ranjan.somiq.chat.domain.usecase.MarkAsReadUseCase
 import com.ranjan.somiq.chat.domain.usecase.SendMessageUseCase
+import com.ranjan.somiq.chat.domain.usecase.ToggleReactionUseCase
 import com.ranjan.somiq.chat.domain.usecase.UploadChatMediaUseCase
 import com.ranjan.somiq.chat.ui.conversation.ConversationContract.Effect
 import com.ranjan.somiq.chat.ui.conversation.ConversationContract.Intent
@@ -20,6 +25,7 @@ import com.ranjan.somiq.core.presentation.error.toAppError
 import com.ranjan.somiq.core.presentation.model.UiText
 import com.ranjan.somiq.core.presentation.viewmodel.BaseViewModel
 import com.ranjan.somiq.core.resources.Res
+import com.ranjan.somiq.core.resources.chat_copied
 import com.ranjan.somiq.core.resources.error_could_not_read_image
 import com.ranjan.somiq.core.util.buildUploadFileName
 import com.ranjan.somiq.core.util.currentTimeMillis
@@ -38,6 +44,9 @@ class ConversationViewModel(
     private val createConversationUseCase: CreateConversationUseCase,
     private val getMessagesUseCase: GetMessagesUseCase,
     private val sendMessageUseCase: SendMessageUseCase,
+    private val editMessageUseCase: EditMessageUseCase,
+    private val deleteMessageUseCase: DeleteMessageUseCase,
+    private val toggleReactionUseCase: ToggleReactionUseCase,
     private val markAsReadUseCase: MarkAsReadUseCase,
     private val uploadChatMediaUseCase: UploadChatMediaUseCase,
     private val mediaPicker: MediaPicker,
@@ -54,6 +63,7 @@ class ConversationViewModel(
 
     private var observationJob: Job? = null
     private var typingStopJob: Job? = null
+    private var highlightJob: Job? = null
     private var lastTypingSentAtMs: Long = 0L
     private var sentTypingActive: Boolean = false
     private var lastMarkedReadMessageId: String? = null
@@ -95,11 +105,54 @@ class ConversationViewModel(
             Intent.Load, Intent.Retry -> initializeConversation()
             Intent.LoadMore -> loadMoreMessages()
             is Intent.MessageTextChange -> onMessageTextChange(intent.text)
-            Intent.SendMessage -> sendTextMessage()
+            Intent.SendMessage -> submitComposer()
             Intent.AttachImage -> attachAndSendImage()
             is Intent.RetryMessage -> retryMessage(intent.clientMessageId)
             is Intent.OpenImagePreview -> uiState.update { it.copy(previewImageUrl = intent.imageUrl) }
             Intent.CloseImagePreview -> uiState.update { it.copy(previewImageUrl = null) }
+            is Intent.OpenMessageActions -> {
+                if (!intent.message.isDeleted && intent.message.status == MessageStatus.SENT) {
+                    uiState.update { it.copy(selectedActionMessage = intent.message) }
+                }
+            }
+            Intent.DismissMessageActions -> uiState.update { it.copy(selectedActionMessage = null) }
+            is Intent.StartReply -> {
+                if (!intent.message.isDeleted && intent.message.status == MessageStatus.SENT) {
+                    uiState.update {
+                        it.copy(
+                            replyingTo = intent.message,
+                            editingMessage = null,
+                            selectedActionMessage = null,
+                        )
+                    }
+                }
+            }
+            Intent.CancelReply -> uiState.update { it.copy(replyingTo = null) }
+            is Intent.StartEdit -> {
+                val msg = intent.message
+                if (!msg.isDeleted &&
+                    msg.type == MessageType.TEXT &&
+                    msg.status == MessageStatus.SENT &&
+                    msg.senderId == uiState.value.currentUserId
+                ) {
+                    uiState.update {
+                        it.copy(
+                            editingMessage = msg,
+                            replyingTo = null,
+                            selectedActionMessage = null,
+                            messageText = msg.content,
+                        )
+                    }
+                }
+            }
+            Intent.CancelEdit -> uiState.update { it.copy(editingMessage = null, messageText = "") }
+            is Intent.DeleteMessage -> deleteMessage(intent.message)
+            is Intent.ToggleReaction -> toggleReaction(intent.messageId, intent.emoji)
+            is Intent.JumpToMessage -> jumpToMessage(intent.messageId)
+            Intent.CopiedMessage -> {
+                uiState.update { it.copy(selectedActionMessage = null) }
+                showSnackbar(UiText.Resource(Res.string.chat_copied))
+            }
             Intent.NavigateBack -> emitEffect(Effect.NavigateBack)
             Intent.StartVoiceCall -> {
                 val state = uiState.value
@@ -268,6 +321,7 @@ class ConversationViewModel(
     private fun onMessageTextChange(text: String) {
         uiState.update { it.copy(messageText = text) }
         val convId = uiState.value.conversationId ?: return
+        if (uiState.value.isEditing) return
 
         if (text.isBlank()) {
             stopTypingNow(convId)
@@ -300,14 +354,27 @@ class ConversationViewModel(
         }
     }
 
-    private fun sendTextMessage() {
+    private fun submitComposer() {
         val state = uiState.value
         val convId = state.conversationId ?: return
         val content = state.messageText.trim()
         if (content.isBlank()) return
 
+        val editing = state.editingMessage
+        if (editing != null) {
+            uiState.update { it.copy(messageText = "", editingMessage = null) }
+            if (content == editing.content) return
+            viewModelScope.launch {
+                editMessageUseCase(convId, editing.id, content).onFailure { e ->
+                    showSnackbar(e.toAppError(ScreenError.EditMessageFailed))
+                }
+            }
+            return
+        }
+
         stopTypingNow(convId)
-        uiState.update { it.copy(messageText = "") }
+        val replyPreview = state.replyingTo?.let { buildReplyPreview(it) }
+        uiState.update { it.copy(messageText = "", replyingTo = null) }
 
         val clientMessageId = nextClientMessageId()
         viewModelScope.launch {
@@ -316,9 +383,71 @@ class ConversationViewModel(
                 content = content,
                 type = MessageType.TEXT,
                 clientMessageId = clientMessageId,
+                replyTo = replyPreview,
             ).onFailure { e ->
                 showSnackbar(e.toAppError(ScreenError.SendMessageFailed))
             }
+        }
+    }
+
+    private fun buildReplyPreview(message: ChatMessage): ReplyPreview {
+        val state = uiState.value
+        val senderName = if (message.senderId == state.currentUserId) {
+            "You"
+        } else {
+            state.conversation?.participants
+                ?.firstOrNull { it.id == message.senderId }
+                ?.name
+                ?.takeIf { it.isNotBlank() }
+                ?: state.conversation?.displayTitle(state.currentUserId)
+                ?: state.initialTitle
+                ?: message.senderId
+        }
+        return ReplyPreview(
+            messageId = message.id,
+            senderId = message.senderId,
+            senderName = senderName,
+            content = message.content,
+            type = message.type,
+        )
+    }
+
+    private fun deleteMessage(message: ChatMessage) {
+        val convId = uiState.value.conversationId ?: return
+        if (message.senderId != uiState.value.currentUserId || message.isDeleted) return
+        uiState.update {
+            it.copy(
+                selectedActionMessage = null,
+                editingMessage = if (it.editingMessage?.id == message.id) null else it.editingMessage,
+                replyingTo = if (it.replyingTo?.id == message.id) null else it.replyingTo,
+            )
+        }
+        viewModelScope.launch {
+            deleteMessageUseCase(convId, message.id).onFailure { e ->
+                showSnackbar(e.toAppError(ScreenError.DeleteMessageFailed))
+            }
+        }
+    }
+
+    private fun toggleReaction(messageId: String, emoji: String) {
+        val convId = uiState.value.conversationId ?: return
+        uiState.update { it.copy(selectedActionMessage = null) }
+        viewModelScope.launch {
+            toggleReactionUseCase(convId, messageId, emoji).onFailure { e ->
+                showSnackbar(e.toAppError(ScreenError.ReactFailed))
+            }
+        }
+    }
+
+    private fun jumpToMessage(messageId: String) {
+        val index = uiState.value.messages.indexOfFirst { it.id == messageId }
+        if (index < 0) return
+        emitEffect(Effect.ScrollToMessageIndex(index))
+        highlightJob?.cancel()
+        uiState.update { it.copy(highlightedMessageId = messageId) }
+        highlightJob = viewModelScope.launch {
+            delay(HIGHLIGHT_DURATION_MS)
+            uiState.update { it.copy(highlightedMessageId = null) }
         }
     }
 
@@ -343,13 +472,15 @@ class ConversationViewModel(
             )
             uploadChatMediaUseCase(bytes = bytes, fileName = fileName).fold(
                 onSuccess = { uploadedUrl ->
-                    uiState.update { it.copy(isUploadingAttachment = false) }
+                    val replyPreview = uiState.value.replyingTo?.let { buildReplyPreview(it) }
+                    uiState.update { it.copy(isUploadingAttachment = false, replyingTo = null) }
                     val clientMessageId = nextClientMessageId()
                     sendMessageUseCase(
                         conversationId = convId,
                         content = uploadedUrl,
                         type = MessageType.IMAGE,
                         clientMessageId = clientMessageId,
+                        replyTo = replyPreview,
                     ).onFailure { e ->
                         showSnackbar(e.toAppError(ScreenError.SendMessageFailed))
                     }
@@ -373,7 +504,7 @@ class ConversationViewModel(
 
     private fun markLatestIncomingAsRead(
         conversationId: String,
-        messages: List<com.ranjan.somiq.chat.domain.model.ChatMessage>,
+        messages: List<ChatMessage>,
     ) {
         val currentUserId = uiState.value.currentUserId
         val latestIncoming = messages.firstOrNull {
@@ -395,6 +526,7 @@ class ConversationViewModel(
         val convId = uiState.value.conversationId
         chatRepository.setActiveConversation(null)
         typingStopJob?.cancel()
+        highlightJob?.cancel()
         if (convId != null && sentTypingActive) {
             sentTypingActive = false
             viewModelScope.launch {
@@ -408,5 +540,6 @@ class ConversationViewModel(
         const val PAGE_LIMIT = 20
         const val TYPING_THROTTLE_MS = 2_000L
         const val TYPING_IDLE_TIMEOUT_MS = 3_000L
+        const val HIGHLIGHT_DURATION_MS = 1_500L
     }
 }

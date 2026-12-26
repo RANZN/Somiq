@@ -131,5 +131,24 @@
     <string name="error_failed_to_upload_attachment">Failed to upload attachment</string>
     <string name="chat_image_preview_desc">Image attachment</string>
     <string name="chat_close_preview">Close preview</string>
+    <string name="chat_today">Today</string>
+    <string name="chat_yesterday">Yesterday</string>
+    <string name="chat_you_prefix">You: %1$s</string>
+    <string name="chat_reply">Reply</string>
+    <string name="chat_replying_to">Replying to %1$s</string>
+    <string name="chat_edit">Edit</string>
+    <string name="chat_editing_message">Editing message</string>
+    <string name="chat_edited">Edited</string>
+    <string name="chat_delete">Delete</string>
+    <string name="chat_message_deleted">This message was deleted</string>
+    <string name="chat_copy">Copy</string>
+    <string name="chat_copied">Copied to clipboard</string>
+    <string name="chat_cancel">Cancel</string>
+    <string name="chat_save_edit">Save</string>
+    <string name="chat_message_actions">Message actions</string>
+    <string name="chat_scroll_to_bottom">Scroll to latest messages</string>
+    <string name="error_failed_to_edit_message">Failed to edit message</string>
+    <string name="error_failed_to_delete_message">Failed to delete message</string>
+    <string name="error_failed_to_react">Failed to update reaction</string>
 
 </resources>

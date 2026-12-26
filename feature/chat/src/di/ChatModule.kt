@@ -5,11 +5,14 @@ import com.ranjan.somiq.chat.data.remote.KtorChatWebSocketClient
 import com.ranjan.somiq.chat.data.repository.ChatRepositoryImpl
 import com.ranjan.somiq.chat.domain.repository.ChatRepository
 import com.ranjan.somiq.chat.domain.usecase.CreateConversationUseCase
+import com.ranjan.somiq.chat.domain.usecase.DeleteMessageUseCase
+import com.ranjan.somiq.chat.domain.usecase.EditMessageUseCase
 import com.ranjan.somiq.chat.domain.usecase.GetConversationsUseCase
 import com.ranjan.somiq.chat.domain.usecase.GetMessagesUseCase
 import com.ranjan.somiq.chat.domain.usecase.MarkAsReadUseCase
 import com.ranjan.somiq.chat.domain.usecase.SearchChatUsersUseCase
 import com.ranjan.somiq.chat.domain.usecase.SendMessageUseCase
+import com.ranjan.somiq.chat.domain.usecase.ToggleReactionUseCase
 import com.ranjan.somiq.chat.domain.usecase.UploadChatMediaUseCase
 import com.ranjan.somiq.chat.ui.chatlist.ChatListViewModel
 import com.ranjan.somiq.chat.ui.conversation.ConversationArgs
@@ -48,6 +51,9 @@ val chatModule = module {
     factoryOf(::GetConversationsUseCase)
     factoryOf(::GetMessagesUseCase)
     factoryOf(::SendMessageUseCase)
+    factoryOf(::EditMessageUseCase)
+    factoryOf(::DeleteMessageUseCase)
+    factoryOf(::ToggleReactionUseCase)
     factoryOf(::CreateConversationUseCase)
     factoryOf(::MarkAsReadUseCase)
     factoryOf(::SearchChatUsersUseCase)
@@ -66,6 +72,9 @@ val chatModule = module {
             createConversationUseCase = get(),
             getMessagesUseCase = get(),
             sendMessageUseCase = get(),
+            editMessageUseCase = get(),
+            deleteMessageUseCase = get(),
+            toggleReactionUseCase = get(),
             markAsReadUseCase = get(),
             uploadChatMediaUseCase = get(),
             mediaPicker = get(),

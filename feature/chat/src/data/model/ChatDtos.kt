@@ -20,6 +20,21 @@ enum class MessageTypeDto {
 }
 
 @Serializable
+data class MessageReactionDto(
+    val emoji: String,
+    val userIds: List<String> = emptyList(),
+)
+
+@Serializable
+data class ReplyPreviewDto(
+    val messageId: String,
+    val senderId: String,
+    val senderName: String? = null,
+    val content: String,
+    val type: MessageTypeDto = MessageTypeDto.TEXT,
+)
+
+@Serializable
 data class MessageDto(
     val id: String,
     val conversationId: String,
@@ -27,6 +42,11 @@ data class MessageDto(
     val content: String,
     val type: MessageTypeDto = MessageTypeDto.TEXT,
     val createdAt: String,
+    val replyToMessageId: String? = null,
+    val replyTo: ReplyPreviewDto? = null,
+    val reactions: List<MessageReactionDto> = emptyList(),
+    val editedAt: String? = null,
+    val isDeleted: Boolean = false,
 )
 
 @Serializable
@@ -52,6 +72,17 @@ data class CreateConversationRequest(
 data class SendMessageRestRequest(
     val content: String,
     val type: MessageTypeDto = MessageTypeDto.TEXT,
+    val replyToMessageId: String? = null,
+)
+
+@Serializable
+data class EditMessageRestRequest(
+    val content: String,
+)
+
+@Serializable
+data class ReactMessageRestRequest(
+    val emoji: String,
 )
 
 @Serializable

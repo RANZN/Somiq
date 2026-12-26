@@ -12,11 +12,14 @@ import com.ranjan.somiq.chat.domain.model.MessageStatus
 import com.ranjan.somiq.chat.domain.model.MessageType
 import com.ranjan.somiq.chat.domain.model.SocketConnectionState
 import com.ranjan.somiq.chat.domain.usecase.CreateConversationUseCase
+import com.ranjan.somiq.chat.domain.usecase.DeleteMessageUseCase
+import com.ranjan.somiq.chat.domain.usecase.EditMessageUseCase
 import com.ranjan.somiq.chat.domain.usecase.GetConversationsUseCase
 import com.ranjan.somiq.chat.domain.usecase.GetMessagesUseCase
 import com.ranjan.somiq.chat.domain.usecase.MarkAsReadUseCase
 import com.ranjan.somiq.chat.domain.usecase.SearchChatUsersUseCase
 import com.ranjan.somiq.chat.domain.usecase.SendMessageUseCase
+import com.ranjan.somiq.chat.domain.usecase.ToggleReactionUseCase
 import com.ranjan.somiq.chat.domain.usecase.UploadChatMediaUseCase
 import com.ranjan.somiq.chat.ui.chatlist.ChatListContract
 import com.ranjan.somiq.chat.ui.chatlist.ChatListViewModel
@@ -363,6 +366,9 @@ class ChatRepositoryAndViewModelTest {
                     createConversationUseCase = CreateConversationUseCase(repo),
                     getMessagesUseCase = GetMessagesUseCase(repo),
                     sendMessageUseCase = SendMessageUseCase(repo),
+                    editMessageUseCase = EditMessageUseCase(repo),
+                    deleteMessageUseCase = DeleteMessageUseCase(repo),
+                    toggleReactionUseCase = ToggleReactionUseCase(repo),
                     markAsReadUseCase = MarkAsReadUseCase(repo),
                     uploadChatMediaUseCase = UploadChatMediaUseCase(repo),
                     mediaPicker = FakeMediaPicker(),
@@ -374,7 +380,8 @@ class ChatRepositoryAndViewModelTest {
                     }
                 }
                 assertEquals("conv-dm", vm.uiState.value.conversationId)
-                assertEquals("m-in-1", vm.uiState.value.messages.first().id)
+                val incomingMsg = vm.uiState.value.messages.first()
+                assertEquals("m-in-1", incomingMsg.id)
 
                 // Should automatically send mark_as_read for latest incoming message
                 withTimeout(2_000) {
@@ -385,6 +392,10 @@ class ChatRepositoryAndViewModelTest {
                 val markReadCmd = ws.sentCommands.filterIsInstance<SocketCommand.MarkAsRead>().last()
                 assertEquals("m-in-1", markReadCmd.messageId)
 
+                // Reply/tag incoming message and send
+                vm.handleIntent(ConversationContract.Intent.StartReply(incomingMsg))
+                assertEquals("m-in-1", vm.uiState.value.replyingTo?.id)
+
                 vm.handleIntent(ConversationContract.Intent.MessageTextChange("Hey Alex"))
                 vm.handleIntent(ConversationContract.Intent.SendMessage)
                 withTimeout(2_000) {
@@ -393,7 +404,63 @@ class ChatRepositoryAndViewModelTest {
                     }
                 }
                 assertEquals("", vm.uiState.value.messageText)
-                assertEquals("Hey Alex", ws.sentCommands.filterIsInstance<SocketCommand.SendMessage>().last().content)
+                assertEquals(null, vm.uiState.value.replyingTo)
+                val sendCmd = ws.sentCommands.filterIsInstance<SocketCommand.SendMessage>().last()
+                assertEquals("Hey Alex", sendCmd.content)
+                assertEquals("m-in-1", sendCmd.replyToMessageId)
+
+                // Reconcile echo from server -> keeps replyTo preview
+                ws.emitEvent(
+                    SocketEvent.NewMessage(
+                        message = MessageDto(
+                            id = "m-out-1",
+                            conversationId = "conv-dm",
+                            senderId = "user-1",
+                            content = "Hey Alex",
+                            type = MessageTypeDto.TEXT,
+                            createdAt = "2026-12-12T03:06:00Z",
+                        ),
+                        clientMessageId = sendCmd.clientMessageId,
+                    )
+                )
+                withTimeout(2_000) {
+                    while (vm.uiState.value.messages.firstOrNull()?.id != "m-out-1") {
+                        delay(20)
+                    }
+                }
+                val ownSent = vm.uiState.value.messages.first()
+                assertEquals("m-in-1", ownSent.replyTo?.messageId)
+
+                // Reaction toggle on message
+                vm.handleIntent(ConversationContract.Intent.ToggleReaction("m-in-1", "❤️"))
+                withTimeout(2_000) {
+                    while (vm.uiState.value.messages.first { it.id == "m-in-1" }.reactions.isEmpty()) {
+                        delay(20)
+                    }
+                }
+                assertEquals("❤️", vm.uiState.value.messages.first { it.id == "m-in-1" }.reactions.first().emoji)
+
+                // Edit own message
+                vm.handleIntent(ConversationContract.Intent.StartEdit(ownSent))
+                assertEquals("Hey Alex", vm.uiState.value.messageText)
+                vm.handleIntent(ConversationContract.Intent.MessageTextChange("Hey Alex!"))
+                vm.handleIntent(ConversationContract.Intent.SendMessage)
+                withTimeout(2_000) {
+                    while (!vm.uiState.value.messages.first { it.id == "m-out-1" }.isEdited) {
+                        delay(20)
+                    }
+                }
+                assertEquals("Hey Alex!", vm.uiState.value.messages.first { it.id == "m-out-1" }.content)
+
+                // Delete own message
+                val editedMsg = vm.uiState.value.messages.first { it.id == "m-out-1" }
+                vm.handleIntent(ConversationContract.Intent.DeleteMessage(editedMsg))
+                withTimeout(2_000) {
+                    while (!vm.uiState.value.messages.first { it.id == "m-out-1" }.isDeleted) {
+                        delay(20)
+                    }
+                }
+                assertEquals("", vm.uiState.value.messages.first { it.id == "m-out-1" }.content)
             } finally {
                 httpClient.close()
                 scope.cancel()

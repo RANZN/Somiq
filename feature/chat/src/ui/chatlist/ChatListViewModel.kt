@@ -39,6 +39,13 @@ class ChatListViewModel(
             }
         }
         viewModelScope.launch {
+            chatRepository.typingByConversation.collect { typingMap ->
+                uiState.update {
+                    it.copy(typingConversations = typingMap.filterValues { users -> users.isNotEmpty() }.keys)
+                }
+            }
+        }
+        viewModelScope.launch {
             chatRepository.connectionState.collect { state ->
                 uiState.update { it.copy(connectionState = state) }
             }

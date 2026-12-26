@@ -1,10 +1,27 @@
 package com.ranjan.somiq.chat.ui.conversation
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,13 +45,21 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,21 +70,39 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -66,8 +110,10 @@ import com.ranjan.somiq.chat.domain.model.ChatConversation
 import com.ranjan.somiq.chat.domain.model.ChatMessage
 import com.ranjan.somiq.chat.domain.model.ChatParticipant
 import com.ranjan.somiq.chat.domain.model.ConversationType
+import com.ranjan.somiq.chat.domain.model.MessageReaction
 import com.ranjan.somiq.chat.domain.model.MessageStatus
 import com.ranjan.somiq.chat.domain.model.MessageType
+import com.ranjan.somiq.chat.domain.model.ReplyPreview
 import com.ranjan.somiq.chat.domain.model.SocketConnectionState
 import com.ranjan.somiq.chat.ui.components.ChatAvatar
 import com.ranjan.somiq.chat.ui.conversation.ConversationContract.Intent
@@ -77,32 +123,58 @@ import com.ranjan.somiq.core.presentation.error.asString
 import com.ranjan.somiq.core.resources.Res
 import com.ranjan.somiq.core.resources.action_back
 import com.ranjan.somiq.core.resources.chat_attach_image
+import com.ranjan.somiq.core.resources.chat_cancel
 import com.ranjan.somiq.core.resources.chat_close_preview
 import com.ranjan.somiq.core.resources.chat_connecting
+import com.ranjan.somiq.core.resources.chat_copy
+import com.ranjan.somiq.core.resources.chat_delete
+import com.ranjan.somiq.core.resources.chat_edit
+import com.ranjan.somiq.core.resources.chat_edited
+import com.ranjan.somiq.core.resources.chat_editing_message
 import com.ranjan.somiq.core.resources.chat_failed_tap_retry
 import com.ranjan.somiq.core.resources.chat_group_default_title
 import com.ranjan.somiq.core.resources.chat_group_members_count
 import com.ranjan.somiq.core.resources.chat_image_preview_desc
+import com.ranjan.somiq.core.resources.chat_media_audio
+import com.ranjan.somiq.core.resources.chat_media_file
+import com.ranjan.somiq.core.resources.chat_media_image
+import com.ranjan.somiq.core.resources.chat_message_actions
+import com.ranjan.somiq.core.resources.chat_message_deleted
 import com.ranjan.somiq.core.resources.chat_message_placeholder
 import com.ranjan.somiq.core.resources.chat_no_messages_yet
 import com.ranjan.somiq.core.resources.chat_reconnecting
+import com.ranjan.somiq.core.resources.chat_reply
+import com.ranjan.somiq.core.resources.chat_replying_to
+import com.ranjan.somiq.core.resources.chat_save_edit
+import com.ranjan.somiq.core.resources.chat_scroll_to_bottom
 import com.ranjan.somiq.core.resources.chat_seen
 import com.ranjan.somiq.core.resources.chat_send
 import com.ranjan.somiq.core.resources.chat_sending
 import com.ranjan.somiq.core.resources.chat_someone_typing
 import com.ranjan.somiq.core.resources.chat_tap_to_retry
+import com.ranjan.somiq.core.resources.chat_today
 import com.ranjan.somiq.core.resources.chat_typing
 import com.ranjan.somiq.core.resources.chat_video_call
 import com.ranjan.somiq.core.resources.chat_voice_call
+import com.ranjan.somiq.core.resources.chat_yesterday
 import com.ranjan.somiq.core.resources.chats
+import com.ranjan.somiq.core.util.formatLocalDayLabel
 import com.ranjan.somiq.core.util.formatLocalTime
+import com.ranjan.somiq.core.util.localDayKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
+
+private val QUICK_REACTIONS = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConversationScreen(
     uiState: UiState,
     onIntent: (Intent) -> Unit,
+    scrollToIndexEvents: Flow<Int> = emptyFlow(),
     modifier: Modifier = Modifier,
 ) {
     val conv = uiState.conversation
@@ -130,6 +202,20 @@ fun ConversationScreen(
             stringResource(Res.string.chat_group_members_count, conv.participantIds.size)
         else ->
             conv?.otherParticipant(uiState.currentUserId)?.username?.let { "@$it" }.orEmpty()
+    }
+
+    val coroutineScope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val showScrollToBottom by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 2 }
+    }
+
+    LaunchedEffect(scrollToIndexEvents) {
+        scrollToIndexEvents.collect { index ->
+            if (index >= 0) {
+                listState.animateScrollToItem(index)
+            }
+        }
     }
 
     Scaffold(
@@ -213,54 +299,50 @@ fun ConversationScreen(
                     .fillMaxSize()
                     .widthIn(max = 840.dp),
             ) {
-                when {
-                    uiState.showLoading -> {
-                        Box(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator()
-                        }
-                    }
-
-                    uiState.showError -> {
-                        Box(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier
-                                    .padding(24.dp)
-                                    .clickable { onIntent(Intent.Retry) },
-                            ) {
-                                Text(
-                                    text = uiState.error?.asString().orEmpty(),
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                Text(
-                                    text = stringResource(Res.string.chat_tap_to_retry),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                    }
-
-                    else -> {
-                        val listState = rememberLazyListState()
-                        val newestId = uiState.messages.firstOrNull()?.id
-                        LaunchedEffect(newestId) {
-                            if (newestId != null && listState.firstVisibleItemIndex <= 1) {
-                                listState.animateScrollToItem(0)
-                            }
-                        }
-
-                        if (uiState.messages.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    when {
+                        uiState.showLoading -> {
                             Box(
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator()
+                            }
+                        }
+
+                        uiState.showError -> {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier
+                                        .padding(24.dp)
+                                        .clickable { onIntent(Intent.Retry) },
+                                ) {
+                                    Text(
+                                        text = uiState.error?.asString().orEmpty(),
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Text(
+                                        text = stringResource(Res.string.chat_tap_to_retry),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+
+                        uiState.messages.isEmpty() -> {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -269,18 +351,28 @@ fun ConversationScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                        } else {
+                        }
+
+                        else -> {
+                            val newestId = uiState.messages.firstOrNull()?.id
+                            LaunchedEffect(newestId) {
+                                if (newestId != null && listState.firstVisibleItemIndex <= 1) {
+                                    listState.animateScrollToItem(0)
+                                }
+                            }
+
                             val latestSentByMeId = uiState.messages.firstOrNull {
                                 it.senderId == uiState.currentUserId && it.status == MessageStatus.SENT
                             }?.id
                             val participants = conv?.participants.orEmpty()
+                            val todayLabel = stringResource(Res.string.chat_today)
+                            val yesterdayLabel = stringResource(Res.string.chat_yesterday)
 
                             LazyColumn(
                                 state = listState,
-                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                modifier = Modifier.fillMaxSize(),
                                 reverseLayout = true,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 itemsIndexed(
                                     items = uiState.messages,
@@ -292,28 +384,63 @@ fun ConversationScreen(
                                         }
                                     }
 
+                                    val olderMessage = uiState.messages.getOrNull(index + 1)
+                                    val msgDay = localDayKey(message.createdAtMillis)
+                                    val olderDay = olderMessage?.let { localDayKey(it.createdAtMillis) }
+                                    val showDateHeader = msgDay > 0L && msgDay != olderDay
+
+                                    val sameClusterAsOlder = olderMessage != null &&
+                                        !showDateHeader &&
+                                        olderMessage.senderId == message.senderId &&
+                                        (message.createdAtMillis - olderMessage.createdAtMillis) in 0L..300_000L
+
                                     val isFromMe = message.senderId == uiState.currentUserId
-                                    val senderName = if (isGroup && !isFromMe) {
+                                    val senderName = if (isGroup && !isFromMe && !sameClusterAsOlder) {
                                         participants.firstOrNull { it.id == message.senderId }?.name
                                     } else {
                                         null
                                     }
                                     val isSeen = isFromMe &&
                                         message.id == latestSentByMeId &&
-                                        uiState.lastReadMessageIdByOthers != null &&
                                         uiState.lastReadMessageIdByOthers == message.id
 
-                                    MessageBubble(
-                                        message = message,
-                                        isFromMe = isFromMe,
-                                        senderName = senderName,
-                                        isSeen = isSeen,
-                                        onImageClick = { url -> onIntent(Intent.OpenImagePreview(url)) },
-                                        onRetryClick = {
-                                            val clientId = message.clientMessageId ?: message.id
-                                            onIntent(Intent.RetryMessage(clientId))
-                                        },
-                                    )
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = if (sameClusterAsOlder) 2.dp else 8.dp),
+                                    ) {
+                                        if (showDateHeader) {
+                                            DateDividerChip(
+                                                label = formatLocalDayLabel(
+                                                    epochMillis = message.createdAtMillis,
+                                                    todayLabel = todayLabel,
+                                                    yesterdayLabel = yesterdayLabel,
+                                                )
+                                            )
+                                        }
+
+                                        MessageBubbleRow(
+                                            message = message,
+                                            isFromMe = isFromMe,
+                                            currentUserId = uiState.currentUserId,
+                                            senderName = senderName,
+                                            isSeen = isSeen,
+                                            isHighlighted = uiState.highlightedMessageId == message.id,
+                                            onImageClick = { url -> onIntent(Intent.OpenImagePreview(url)) },
+                                            onRetryClick = {
+                                                val clientId = message.clientMessageId ?: message.id
+                                                onIntent(Intent.RetryMessage(clientId))
+                                            },
+                                            onOpenActions = { onIntent(Intent.OpenMessageActions(message)) },
+                                            onSwipeToReply = { onIntent(Intent.StartReply(message)) },
+                                            onToggleReaction = { emoji ->
+                                                onIntent(Intent.ToggleReaction(message.id, emoji))
+                                            },
+                                            onReplyQuoteClick = { targetId ->
+                                                onIntent(Intent.JumpToMessage(targetId))
+                                            },
+                                        )
+                                    }
                                 }
 
                                 if (uiState.isLoadingMore) {
@@ -331,6 +458,29 @@ fun ConversationScreen(
                             }
                         }
                     }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showScrollToBottom,
+                        enter = fadeIn() + scaleIn(),
+                        exit = fadeOut() + scaleOut(),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(16.dp),
+                    ) {
+                        SmallFloatingActionButton(
+                            onClick = {
+                                coroutineScope.launch { listState.animateScrollToItem(0) }
+                            },
+                            shape = CircleShape,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = stringResource(Res.string.chat_scroll_to_bottom),
+                            )
+                        }
+                    }
                 }
 
                 HorizontalDivider(
@@ -338,10 +488,31 @@ fun ConversationScreen(
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
 
+                val activeBannerUser = uiState.replyingTo?.let { replyMsg ->
+                    if (replyMsg.senderId == uiState.currentUserId) {
+                        "You"
+                    } else {
+                        conv?.participants
+                            ?.firstOrNull { it.id == replyMsg.senderId }
+                            ?.name
+                            ?.takeIf { it.isNotBlank() }
+                            ?: headerTitle
+                    }
+                }
+
+                ComposerBanner(
+                    replyingTo = uiState.replyingTo,
+                    replyingToName = activeBannerUser.orEmpty(),
+                    editingMessage = uiState.editingMessage,
+                    onCancelReply = { onIntent(Intent.CancelReply) },
+                    onCancelEdit = { onIntent(Intent.CancelEdit) },
+                )
+
                 MessageComposer(
                     text = uiState.messageText,
                     canSend = uiState.canSend,
                     isUploading = uiState.isUploadingAttachment,
+                    isEditing = uiState.isEditing,
                     enabled = uiState.conversationId != null,
                     onTextChange = { onIntent(Intent.MessageTextChange(it)) },
                     onAttachImage = { onIntent(Intent.AttachImage) },
@@ -349,6 +520,23 @@ fun ConversationScreen(
                 )
             }
         }
+    }
+
+    uiState.selectedActionMessage?.let { targetMsg ->
+        val clipboardManager = LocalClipboardManager.current
+        MessageActionDialog(
+            message = targetMsg,
+            currentUserId = uiState.currentUserId,
+            onDismiss = { onIntent(Intent.DismissMessageActions) },
+            onReactionSelected = { emoji -> onIntent(Intent.ToggleReaction(targetMsg.id, emoji)) },
+            onReply = { onIntent(Intent.StartReply(targetMsg)) },
+            onCopy = {
+                clipboardManager.setText(AnnotatedString(targetMsg.content))
+                onIntent(Intent.CopiedMessage)
+            },
+            onEdit = { onIntent(Intent.StartEdit(targetMsg)) },
+            onDelete = { onIntent(Intent.DeleteMessage(targetMsg)) },
+        )
     }
 
     uiState.previewImageUrl?.let { imageUrl ->
@@ -360,10 +548,108 @@ fun ConversationScreen(
 }
 
 @Composable
+private fun DateDividerChip(label: String) {
+    if (label.isBlank()) return
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ComposerBanner(
+    replyingTo: ChatMessage?,
+    replyingToName: String,
+    editingMessage: ChatMessage?,
+    onCancelReply: () -> Unit,
+    onCancelEdit: () -> Unit,
+) {
+    val active = editingMessage != null || replyingTo != null
+    AnimatedVisibility(visible = active) {
+        val previewText = when {
+            editingMessage != null -> editingMessage.content
+            replyingTo == null -> ""
+            replyingTo.type == MessageType.IMAGE -> stringResource(Res.string.chat_media_image)
+            replyingTo.type == MessageType.AUDIO -> stringResource(Res.string.chat_media_audio)
+            replyingTo.type == MessageType.FILE -> stringResource(Res.string.chat_media_file)
+            else -> replyingTo.content
+        }
+        val title = if (editingMessage != null) {
+            stringResource(Res.string.chat_editing_message)
+        } else {
+            stringResource(Res.string.chat_replying_to, replyingToName)
+        }
+
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = previewText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(
+                    onClick = { if (editingMessage != null) onCancelEdit() else onCancelReply() },
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(Res.string.chat_cancel),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MessageComposer(
     text: String,
     canSend: Boolean,
     isUploading: Boolean,
+    isEditing: Boolean,
     enabled: Boolean,
     onTextChange: (String) -> Unit,
     onAttachImage: () -> Unit,
@@ -381,18 +667,20 @@ private fun MessageComposer(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            IconButton(
-                onClick = onAttachImage,
-                enabled = enabled && !isUploading,
-            ) {
-                if (isUploading) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Image,
-                        contentDescription = stringResource(Res.string.chat_attach_image),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
+            if (!isEditing) {
+                IconButton(
+                    onClick = onAttachImage,
+                    enabled = enabled && !isUploading,
+                ) {
+                    if (isUploading) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Image,
+                            contentDescription = stringResource(Res.string.chat_attach_image),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
 
@@ -400,7 +688,19 @@ private fun MessageComposer(
                 value = text,
                 onValueChange = onTextChange,
                 enabled = enabled,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown &&
+                            (event.key == Key.Enter || event.key == Key.NumPadEnter) &&
+                            !event.isShiftPressed
+                        ) {
+                            if (canSend) onSend()
+                            true
+                        } else {
+                            false
+                        }
+                    },
                 placeholder = { Text(stringResource(Res.string.chat_message_placeholder)) },
                 shape = RoundedCornerShape(24.dp),
                 maxLines = 4,
@@ -414,24 +714,46 @@ private fun MessageComposer(
                 modifier = Modifier.size(48.dp),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Send,
-                    contentDescription = stringResource(Res.string.chat_send),
+                    imageVector = if (isEditing) Icons.Default.Check else Icons.AutoMirrored.Filled.Send,
+                    contentDescription = stringResource(if (isEditing) Res.string.chat_save_edit else Res.string.chat_send),
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun MessageBubble(
+private fun MessageBubbleRow(
     message: ChatMessage,
     isFromMe: Boolean,
+    currentUserId: String?,
     senderName: String?,
     isSeen: Boolean,
+    isHighlighted: Boolean,
     onImageClick: (String) -> Unit,
     onRetryClick: () -> Unit,
+    onOpenActions: () -> Unit,
+    onSwipeToReply: () -> Unit,
+    onToggleReaction: (String) -> Unit,
+    onReplyQuoteClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val canInteract = !message.isDeleted && message.status == MessageStatus.SENT
+    val density = LocalDensity.current
+    val maxDragPx = with(density) { 64.dp.toPx() }
+    val triggerDragPx = with(density) { 44.dp.toPx() }
+    val dragOffset = remember(message.id) { Animatable(0f) }
+    val coroutineScope = rememberCoroutineScope()
+
+    val highlightColor by animateColorAsState(
+        targetValue = if (isHighlighted) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        } else {
+            Color.Transparent
+        }
+    )
+
     val bubbleShape = RoundedCornerShape(
         topStart = 18.dp,
         topEnd = 18.dp,
@@ -439,135 +761,520 @@ private fun MessageBubble(
         bottomEnd = if (isFromMe) 4.dp else 18.dp,
     )
     val containerColor = when {
+        message.isDeleted -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
         message.status == MessageStatus.FAILED -> MaterialTheme.colorScheme.errorContainer
         isFromMe -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.surfaceVariant
     }
     val contentColor = when {
+        message.isDeleted -> MaterialTheme.colorScheme.onSurfaceVariant
         message.status == MessageStatus.FAILED -> MaterialTheme.colorScheme.onErrorContainer
         isFromMe -> MaterialTheme.colorScheme.onPrimary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = if (isFromMe) Alignment.End else Alignment.Start,
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(highlightColor, RoundedCornerShape(12.dp)),
     ) {
-        if (!senderName.isNullOrBlank()) {
-            Text(
-                text = senderName,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 6.dp, bottom = 2.dp),
+        if (dragOffset.value > 12f) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.Reply,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 8.dp)
+                    .alpha((dragOffset.value / triggerDragPx).coerceIn(0f, 1f)),
             )
         }
 
-        Surface(
-            shape = bubbleShape,
-            color = containerColor,
+        Column(
             modifier = Modifier
-                .widthIn(max = 300.dp)
+                .fillMaxWidth()
+                .offset { IntOffset(dragOffset.value.roundToInt(), 0) }
                 .then(
-                    if (message.status == MessageStatus.FAILED) {
-                        Modifier.clickable(onClick = onRetryClick)
+                    if (canInteract) {
+                        Modifier.draggable(
+                            orientation = Orientation.Horizontal,
+                            state = rememberDraggableState { delta ->
+                                val next = (dragOffset.value + delta).coerceIn(0f, maxDragPx)
+                                coroutineScope.launch { dragOffset.snapTo(next) }
+                            },
+                            onDragStopped = {
+                                val triggered = dragOffset.value >= triggerDragPx
+                                coroutineScope.launch {
+                                    dragOffset.animateTo(0f, spring())
+                                }
+                                if (triggered) onSwipeToReply()
+                            },
+                        )
                     } else {
                         Modifier
                     }
                 ),
+            horizontalAlignment = if (isFromMe) Alignment.End else Alignment.Start,
         ) {
-            Column(
-                modifier = Modifier.padding(
-                    horizontal = if (message.type == MessageType.IMAGE) 6.dp else 12.dp,
-                    vertical = if (message.type == MessageType.IMAGE) 6.dp else 8.dp,
-                ),
+            if (!senderName.isNullOrBlank()) {
+                Text(
+                    text = senderName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = 6.dp, bottom = 2.dp),
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (isFromMe) Arrangement.End else Arrangement.Start,
             ) {
-                when (message.type) {
-                    MessageType.TEXT -> {
-                        Text(
-                            text = message.content,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = contentColor,
+                if (isFromMe && canInteract) {
+                    IconButton(
+                        onClick = onOpenActions,
+                        modifier = Modifier.size(28.dp).alpha(0.55f),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = stringResource(Res.string.chat_message_actions),
+                            modifier = Modifier.size(16.dp),
                         )
                     }
+                }
 
-                    MessageType.IMAGE -> {
-                        AppAsyncImage(
-                            imageUrl = message.content,
-                            contentDescription = stringResource(Res.string.chat_image_preview_desc),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 140.dp, max = 240.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onImageClick(message.content) },
-                        )
-                    }
+                Surface(
+                    shape = bubbleShape,
+                    color = containerColor,
+                    modifier = Modifier
+                        .widthIn(max = 360.dp)
+                        .then(
+                            when {
+                                message.status == MessageStatus.FAILED ->
+                                    Modifier.clickable(onClick = onRetryClick)
+                                canInteract ->
+                                    Modifier.combinedClickable(
+                                        onClick = {
+                                            if (message.type == MessageType.IMAGE) {
+                                                onImageClick(message.content)
+                                            }
+                                        },
+                                        onLongClick = onOpenActions,
+                                    )
+                                else -> Modifier
+                            }
+                        ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(
+                            horizontal = if (message.type == MessageType.IMAGE && !message.isDeleted && message.replyTo == null) 6.dp else 12.dp,
+                            vertical = if (message.type == MessageType.IMAGE && !message.isDeleted && message.replyTo == null) 6.dp else 8.dp,
+                        ),
+                    ) {
+                        if (!message.isDeleted && message.replyTo != null) {
+                            ReplyQuoteInBubble(
+                                replyTo = message.replyTo,
+                                isFromMe = isFromMe,
+                                onClick = { onReplyQuoteClick(message.replyTo.messageId) },
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
 
-                    MessageType.AUDIO, MessageType.FILE -> {
+                        when {
+                            message.isDeleted -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Block,
+                                        contentDescription = null,
+                                        tint = contentColor.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(Res.string.chat_message_deleted),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontStyle = FontStyle.Italic,
+                                        color = contentColor.copy(alpha = 0.8f),
+                                    )
+                                }
+                            }
+
+                            message.type == MessageType.TEXT -> {
+                                Text(
+                                    text = message.content,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = contentColor,
+                                )
+                            }
+
+                            message.type == MessageType.IMAGE -> {
+                                AppAsyncImage(
+                                    imageUrl = message.content,
+                                    contentDescription = stringResource(Res.string.chat_image_preview_desc),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 140.dp, max = 240.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { onImageClick(message.content) },
+                                )
+                            }
+
+                            message.type == MessageType.AUDIO || message.type == MessageType.FILE -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (message.type == MessageType.AUDIO) {
+                                            Icons.Default.AudioFile
+                                        } else {
+                                            Icons.Default.AttachFile
+                                        },
+                                        contentDescription = null,
+                                        tint = contentColor,
+                                    )
+                                    Text(
+                                        text = message.content.substringAfterLast('/').ifBlank { message.content },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = contentColor,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
                         Row(
+                            modifier = Modifier.align(Alignment.End),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Icon(
-                                imageVector = if (message.type == MessageType.AUDIO) {
-                                    Icons.Default.AudioFile
-                                } else {
-                                    Icons.Default.AttachFile
-                                },
-                                contentDescription = null,
-                                tint = contentColor,
-                            )
-                            Text(
-                                text = message.content.substringAfterLast('/').ifBlank { message.content },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = contentColor,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            if (message.isEdited && !message.isDeleted) {
+                                Text(
+                                    text = stringResource(Res.string.chat_edited),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontStyle = FontStyle.Italic,
+                                    color = contentColor.copy(alpha = 0.72f),
+                                )
+                            }
+                            val statusLabel = when {
+                                message.status == MessageStatus.SENDING -> stringResource(Res.string.chat_sending)
+                                message.status == MessageStatus.FAILED -> stringResource(Res.string.chat_failed_tap_retry)
+                                else -> formatLocalTime(message.createdAtMillis)
+                            }
+                            if (message.status == MessageStatus.FAILED) {
+                                Icon(
+                                    imageVector = Icons.Default.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = contentColor,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                            }
+                            if (statusLabel.isNotBlank()) {
+                                Text(
+                                    text = statusLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = contentColor.copy(alpha = 0.78f),
+                                )
+                            }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
-
-                Row(
-                    modifier = Modifier.align(Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    val statusLabel = when {
-                        message.status == MessageStatus.SENDING -> stringResource(Res.string.chat_sending)
-                        message.status == MessageStatus.FAILED -> stringResource(Res.string.chat_failed_tap_retry)
-                        else -> formatLocalTime(message.createdAtMillis)
-                    }
-                    if (message.status == MessageStatus.FAILED) {
+                if (!isFromMe && canInteract) {
+                    IconButton(
+                        onClick = onOpenActions,
+                        modifier = Modifier.size(28.dp).alpha(0.55f),
+                    ) {
                         Icon(
-                            imageVector = Icons.Default.ErrorOutline,
-                            contentDescription = null,
-                            tint = contentColor,
-                            modifier = Modifier.size(12.dp),
-                        )
-                    }
-                    if (statusLabel.isNotBlank()) {
-                        Text(
-                            text = statusLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = contentColor.copy(alpha = 0.78f),
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = stringResource(Res.string.chat_message_actions),
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                 }
             }
-        }
 
-        if (isSeen) {
+            if (message.reactions.isNotEmpty() && !message.isDeleted) {
+                FlowRow(
+                    modifier = Modifier.padding(top = 3.dp, start = 4.dp, end = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    message.reactions.forEach { reaction ->
+                        ReactionChip(
+                            reaction = reaction,
+                            isReactedByMe = reaction.isReactedBy(currentUserId),
+                            onClick = { onToggleReaction(reaction.emoji) },
+                        )
+                    }
+                }
+            }
+
+            if (isSeen) {
+                Text(
+                    text = stringResource(Res.string.chat_seen),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(end = 6.dp, top = 2.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReplyQuoteInBubble(
+    replyTo: ReplyPreview,
+    isFromMe: Boolean,
+    onClick: () -> Unit,
+) {
+    val bgColor = if (isFromMe) {
+        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    }
+    val textColor = if (isFromMe) {
+        MaterialTheme.colorScheme.onPrimary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val snippet = when (replyTo.type) {
+        MessageType.IMAGE -> stringResource(Res.string.chat_media_image)
+        MessageType.AUDIO -> stringResource(Res.string.chat_media_audio)
+        MessageType.FILE -> stringResource(Res.string.chat_media_file)
+        MessageType.TEXT -> replyTo.content
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(bgColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .height(30.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(if (isFromMe) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary),
+        )
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = stringResource(Res.string.chat_seen),
+                text = replyTo.senderName,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(end = 6.dp, top = 2.dp),
+                fontWeight = FontWeight.Bold,
+                color = if (isFromMe) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = snippet,
+                style = MaterialTheme.typography.bodySmall,
+                color = textColor.copy(alpha = 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+@Composable
+private fun ReactionChip(
+    reaction: MessageReaction,
+    isReactedByMe: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (isReactedByMe) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isReactedByMe) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Text(text = reaction.emoji, style = MaterialTheme.typography.labelMedium)
+            if (reaction.count > 1) {
+                Text(
+                    text = reaction.count.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isReactedByMe) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageActionDialog(
+    message: ChatMessage,
+    currentUserId: String?,
+    onDismiss: () -> Unit,
+    onReactionSelected: (String) -> Unit,
+    onReply: () -> Unit,
+    onCopy: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val isMine = message.senderId == currentUserId
+    val backdropInteraction = remember { MutableInteractionSource() }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.45f))
+                .clickable(
+                    interactionSource = backdropInteraction,
+                    indication = null,
+                    onClick = onDismiss,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = 24.dp)
+                    .widthIn(max = 360.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 6.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        QUICK_REACTIONS.forEach { emoji ->
+                            val alreadyReacted = message.reactions
+                                .firstOrNull { it.emoji == emoji }
+                                ?.isReactedBy(currentUserId) == true
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (alreadyReacted) MaterialTheme.colorScheme.primaryContainer
+                                        else Color.Transparent
+                                    )
+                                    .clickable { onReactionSelected(emoji) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = emoji,
+                                    style = MaterialTheme.typography.titleLarge,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 6.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column {
+                        ActionMenuItem(
+                            icon = Icons.AutoMirrored.Filled.Reply,
+                            label = stringResource(Res.string.chat_reply),
+                            onClick = onReply,
+                        )
+                        if (message.type == MessageType.TEXT && message.content.isNotBlank()) {
+                            HorizontalDivider(thickness = 0.5.dp)
+                            ActionMenuItem(
+                                icon = Icons.Default.ContentCopy,
+                                label = stringResource(Res.string.chat_copy),
+                                onClick = onCopy,
+                            )
+                        }
+                        if (isMine && message.type == MessageType.TEXT) {
+                            HorizontalDivider(thickness = 0.5.dp)
+                            ActionMenuItem(
+                                icon = Icons.Default.Edit,
+                                label = stringResource(Res.string.chat_edit),
+                                onClick = onEdit,
+                            )
+                        }
+                        if (isMine) {
+                            HorizontalDivider(thickness = 0.5.dp)
+                            ActionMenuItem(
+                                icon = Icons.Default.DeleteOutline,
+                                label = stringResource(Res.string.chat_delete),
+                                tint = MaterialTheme.colorScheme.error,
+                                onClick = onDelete,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionMenuItem(
+    icon: ImageVector,
+    label: String,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = tint,
+        )
     }
 }
 
@@ -637,6 +1344,14 @@ private fun ConversationScreenPreview() {
                     type = MessageType.TEXT,
                     createdAt = "2026-12-12T03:05:00Z",
                     createdAtMillis = 1_765_508_700_000L,
+                    isEdited = true,
+                    replyTo = ReplyPreview(
+                        messageId = "m1",
+                        senderId = "u2",
+                        senderName = "Maya Lin",
+                        content = "Hey! Want to grab coffee?",
+                    ),
+                    reactions = listOf(MessageReaction("❤️", listOf("u2"))),
                 ),
                 ChatMessage(
                     id = "m1",

@@ -2,10 +2,12 @@ package com.ranjan.somiq.chat.ui.conversation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ranjan.somiq.chat.ui.conversation.ConversationContract.Effect
 import com.ranjan.somiq.core.presentation.util.collectEffects
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -38,10 +40,12 @@ fun ConversationScreenHost(
         },
     )
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val scrollToIndexEvents = remember { MutableSharedFlow<Int>(extraBufferCapacity = 8) }
 
     viewModel.collectEffects { effect ->
         when (effect) {
             Effect.NavigateBack -> onNavigateBack()
+            is Effect.ScrollToMessageIndex -> scrollToIndexEvents.tryEmit(effect.index)
             is Effect.StartVoiceCall -> onStartVoiceCall(effect.userId, effect.userName)
             is Effect.StartVideoCall -> onStartVideoCall(effect.userId, effect.userName)
         }
@@ -50,6 +54,7 @@ fun ConversationScreenHost(
     ConversationScreen(
         uiState = uiState,
         onIntent = viewModel::handleIntent,
+        scrollToIndexEvents = scrollToIndexEvents,
         modifier = modifier,
     )
 }

@@ -36,6 +36,24 @@ data class ChatParticipant(
 )
 
 @Immutable
+data class MessageReaction(
+    val emoji: String,
+    val userIds: List<String>,
+) {
+    val count: Int get() = userIds.size
+    fun isReactedBy(userId: String?): Boolean = userId != null && userId in userIds
+}
+
+@Immutable
+data class ReplyPreview(
+    val messageId: String,
+    val senderId: String,
+    val senderName: String,
+    val content: String,
+    val type: MessageType = MessageType.TEXT,
+)
+
+@Immutable
 data class ChatMessage(
     val id: String,
     val clientMessageId: String? = null,
@@ -46,6 +64,10 @@ data class ChatMessage(
     val createdAt: String,
     val createdAtMillis: Long,
     val status: MessageStatus = MessageStatus.SENT,
+    val replyTo: ReplyPreview? = null,
+    val reactions: List<MessageReaction> = emptyList(),
+    val isEdited: Boolean = false,
+    val isDeleted: Boolean = false,
 )
 
 @Immutable

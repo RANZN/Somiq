@@ -9,8 +9,10 @@ import com.ranjan.somiq.chat.data.model.ChatUploadResponseDto
 import com.ranjan.somiq.chat.data.model.ConversationDto
 import com.ranjan.somiq.chat.data.model.ConversationTypeDto
 import com.ranjan.somiq.chat.data.model.CreateConversationRequest
+import com.ranjan.somiq.chat.data.model.EditMessageRestRequest
 import com.ranjan.somiq.chat.data.model.MarkAsReadRequest
 import com.ranjan.somiq.chat.data.model.MessageDto
+import com.ranjan.somiq.chat.data.model.ReactMessageRestRequest
 import com.ranjan.somiq.chat.data.model.SendMessageRestRequest
 import com.ranjan.somiq.chat.data.model.SocketCommand
 import com.ranjan.somiq.chat.data.model.SocketEvent
@@ -18,22 +20,27 @@ import com.ranjan.somiq.chat.data.remote.ChatWebSocketClient
 import com.ranjan.somiq.chat.domain.model.ChatConversation
 import com.ranjan.somiq.chat.domain.model.ChatMessage
 import com.ranjan.somiq.chat.domain.model.ChatParticipant
+import com.ranjan.somiq.chat.domain.model.MessageReaction
 import com.ranjan.somiq.chat.domain.model.MessageStatus
 import com.ranjan.somiq.chat.domain.model.MessageType
+import com.ranjan.somiq.chat.domain.model.ReplyPreview
 import com.ranjan.somiq.chat.domain.model.SocketConnectionState
 import com.ranjan.somiq.chat.domain.model.SocketErrorEvent
 import com.ranjan.somiq.chat.domain.repository.ChatRepository
 import com.ranjan.somiq.core.data.local.AuthStateManager
+import com.ranjan.somiq.core.data.network.ApiException
 import com.ranjan.somiq.core.data.network.safeApiCall
 import com.ranjan.somiq.core.domain.common.model.PaginationResult
 import com.ranjan.somiq.core.util.currentTimeMillis
 import com.ranjan.somiq.core.util.inferImageContentType
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.delete
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -73,12 +80,14 @@ class ChatRepositoryImpl(
 
     private val participantCache = mutableMapOf<String, ChatParticipant>()
     private val typingExpiryJobs = mutableMapOf<Pair<String, String>, Job>()
+    private val pendingReplyByClientId = mutableMapOf<String, ReplyPreview>()
 
     private val _conversations = MutableStateFlow<List<ChatConversation>>(emptyList())
     override val conversations: StateFlow<List<ChatConversation>> = _conversations.asStateFlow()
 
     private val _messagesByConversation = MutableStateFlow<Map<String, List<ChatMessage>>>(emptyMap())
     private val _typingByConversation = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    override val typingByConversation: StateFlow<Map<String, Set<String>>> = _typingByConversation.asStateFlow()
     private val _lastReadByOthers = MutableStateFlow<Map<String, String>>(emptyMap())
 
     private val _socketErrors = MutableSharedFlow<SocketErrorEvent>(extraBufferCapacity = 32)
@@ -268,9 +277,13 @@ class ChatRepositoryImpl(
         content: String,
         type: MessageType,
         clientMessageId: String,
+        replyTo: ReplyPreview?,
     ): Result<ChatMessage> {
         val currentUserId = authStateManager.getUserId().orEmpty()
         val nowMs = currentTimeMillis()
+        if (replyTo != null) {
+            stateMutex.withLock { pendingReplyByClientId[clientMessageId] = replyTo }
+        }
         val optimistic = ChatMessage(
             id = clientMessageId,
             clientMessageId = clientMessageId,
@@ -281,6 +294,7 @@ class ChatRepositoryImpl(
             createdAt = "",
             createdAtMillis = nowMs,
             status = MessageStatus.SENDING,
+            replyTo = replyTo,
         )
         insertOrUpdateMessage(conversationId, optimistic)
 
@@ -290,6 +304,7 @@ class ChatRepositoryImpl(
                 content = content,
                 messageType = type.toDto(),
                 clientMessageId = clientMessageId,
+                replyToMessageId = replyTo?.messageId,
             )
         )
         if (sentViaSocket) {
@@ -302,6 +317,7 @@ class ChatRepositoryImpl(
             content = content,
             type = type,
             clientMessageId = clientMessageId,
+            replyTo = replyTo,
         )
     }
 
@@ -318,7 +334,131 @@ class ChatRepositoryImpl(
             content = existing.content,
             type = existing.type,
             clientMessageId = existing.clientMessageId ?: existing.id,
+            replyTo = existing.replyTo,
         )
+    }
+
+    override suspend fun editMessage(
+        conversationId: String,
+        messageId: String,
+        newContent: String,
+    ): Result<ChatMessage> {
+        val trimmed = newContent.trim()
+        if (trimmed.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Message content cannot be blank"))
+        }
+
+        val previousMessage = stateMutex.withLock {
+            val list = _messagesByConversation.value[conversationId].orEmpty()
+            val target = list.firstOrNull { it.id == messageId } ?: return@withLock null
+            val updated = target.copy(content = trimmed, isEdited = true)
+            _messagesByConversation.update {
+                it + (conversationId to list.map { msg -> if (msg.id == messageId) updated else msg })
+            }
+            updateConversationLastMessageLocked(conversationId, messageId, updated)
+            target
+        } ?: return Result.failure(NoSuchElementException("Message not found"))
+
+        val apiResult = safeApiCall(
+            apiCall = {
+                httpClient.patch("v1/conversations/$conversationId/messages/$messageId") {
+                    contentType(ContentType.Application.Json)
+                    setBody(EditMessageRestRequest(content = trimmed))
+                }
+            },
+            onSuccess = { response -> response.body<MessageDto>().toDomain() },
+        )
+
+        val err = apiResult.exceptionOrNull()
+        return when {
+            apiResult.isSuccess -> {
+                val confirmed = apiResult.getOrThrow().let { srv ->
+                    srv.copy(
+                        replyTo = srv.replyTo ?: previousMessage.replyTo,
+                        reactions = srv.reactions.ifEmpty { previousMessage.reactions },
+                        isEdited = true,
+                    )
+                }
+                applyUpdatedMessage(confirmed)
+                Result.success(confirmed)
+            }
+            err is ApiException.NotFound -> {
+                Result.success(previousMessage.copy(content = trimmed, isEdited = true))
+            }
+            else -> {
+                applyUpdatedMessage(previousMessage)
+                Result.failure(err ?: IllegalStateException("Failed to edit message"))
+            }
+        }
+    }
+
+    override suspend fun deleteMessage(
+        conversationId: String,
+        messageId: String,
+    ): Result<Unit> {
+        val previousMessage = stateMutex.withLock {
+            val list = _messagesByConversation.value[conversationId].orEmpty()
+            val target = list.firstOrNull { it.id == messageId } ?: return@withLock null
+            val deleted = target.copy(isDeleted = true, content = "", reactions = emptyList())
+            _messagesByConversation.update {
+                it + (conversationId to list.map { msg -> if (msg.id == messageId) deleted else msg })
+            }
+            updateConversationLastMessageLocked(conversationId, messageId, deleted)
+            target
+        } ?: return Result.failure(NoSuchElementException("Message not found"))
+
+        val apiResult = safeApiCall(
+            apiCall = {
+                httpClient.delete("v1/conversations/$conversationId/messages/$messageId")
+            },
+            onSuccess = { },
+        )
+
+        val err = apiResult.exceptionOrNull()
+        return when {
+            apiResult.isSuccess || err is ApiException.NotFound -> Result.success(Unit)
+            else -> {
+                applyUpdatedMessage(previousMessage)
+                Result.failure(err ?: IllegalStateException("Failed to delete message"))
+            }
+        }
+    }
+
+    override suspend fun toggleReaction(
+        conversationId: String,
+        messageId: String,
+        emoji: String,
+    ): Result<Unit> {
+        val currentUserId = authStateManager.getUserId().orEmpty()
+        val previousMessage = stateMutex.withLock {
+            val list = _messagesByConversation.value[conversationId].orEmpty()
+            val target = list.firstOrNull { it.id == messageId } ?: return@withLock null
+            val nextReactions = toggleUserReaction(target.reactions, emoji, currentUserId)
+            val updated = target.copy(reactions = nextReactions)
+            _messagesByConversation.update {
+                it + (conversationId to list.map { msg -> if (msg.id == messageId) updated else msg })
+            }
+            target
+        } ?: return Result.failure(NoSuchElementException("Message not found"))
+
+        val apiResult = safeApiCall(
+            apiCall = {
+                httpClient.post("v1/conversations/$conversationId/messages/$messageId/reactions") {
+                    contentType(ContentType.Application.Json)
+                    setBody(ReactMessageRestRequest(emoji = emoji))
+                }
+            },
+            onSuccess = { },
+        )
+
+        val err = apiResult.exceptionOrNull()
+        return when {
+            apiResult.isSuccess || err is ApiException.NotFound -> Result.success(Unit)
+            else -> {
+                applyUpdatedMessage(previousMessage)
+                Result.failure(err ?: IllegalStateException("Failed to update reaction"))
+            }
+        }
     }
 
     private suspend fun sendMessageViaRest(
@@ -326,6 +466,7 @@ class ChatRepositoryImpl(
         content: String,
         type: MessageType,
         clientMessageId: String,
+        replyTo: ReplyPreview?,
     ): Result<ChatMessage> {
         val result = safeApiCall(
             apiCall = {
@@ -335,6 +476,7 @@ class ChatRepositoryImpl(
                         SendMessageRestRequest(
                             content = content,
                             type = type.toDto(),
+                            replyToMessageId = replyTo?.messageId,
                         )
                     )
                 }
@@ -343,7 +485,9 @@ class ChatRepositoryImpl(
                 response.body<MessageDto>().toDomain(
                     clientMessageId = clientMessageId,
                     status = MessageStatus.SENT,
-                )
+                ).let { msg ->
+                    if (msg.replyTo == null && replyTo != null) msg.copy(replyTo = replyTo) else msg
+                }
             },
         )
 
@@ -481,6 +625,37 @@ class ChatRepositoryImpl(
             is SocketEvent.Error -> {
                 _socketErrors.tryEmit(SocketErrorEvent(code = event.code, message = event.message))
             }
+
+            is SocketEvent.MessageEdited -> {
+                applyUpdatedMessage(event.message.toDomain())
+            }
+
+            is SocketEvent.MessageDeleted -> {
+                stateMutex.withLock {
+                    val list = _messagesByConversation.value[event.conversationId].orEmpty()
+                    val updatedList = list.map { msg ->
+                        if (msg.id == event.messageId) {
+                            val deleted = msg.copy(isDeleted = true, content = "", reactions = emptyList())
+                            updateConversationLastMessageLocked(event.conversationId, event.messageId, deleted)
+                            deleted
+                        } else {
+                            msg
+                        }
+                    }
+                    _messagesByConversation.update { it + (event.conversationId to updatedList) }
+                }
+            }
+
+            is SocketEvent.MessageReactionUpdated -> {
+                val mappedReactions = event.reactions.map { it.toDomain() }
+                stateMutex.withLock {
+                    val list = _messagesByConversation.value[event.conversationId].orEmpty()
+                    val updatedList = list.map { msg ->
+                        if (msg.id == event.messageId) msg.copy(reactions = mappedReactions) else msg
+                    }
+                    _messagesByConversation.update { it + (event.conversationId to updatedList) }
+                }
+            }
         }
     }
 
@@ -492,25 +667,32 @@ class ChatRepositoryImpl(
         var conversationExists = false
 
         stateMutex.withLock {
-            val currentMessages = _messagesByConversation.value[confirmed.conversationId].orEmpty()
+            val pendingReply = clientMessageId?.let { pendingReplyByClientId.remove(it) }
+            val effectiveConfirmed = if (confirmed.replyTo == null && pendingReply != null) {
+                confirmed.copy(replyTo = pendingReply)
+            } else {
+                confirmed
+            }
+
+            val currentMessages = _messagesByConversation.value[effectiveConfirmed.conversationId].orEmpty()
             val filtered = currentMessages.filterNot { existing ->
-                existing.id == confirmed.id ||
+                existing.id == effectiveConfirmed.id ||
                     (clientMessageId != null && (existing.id == clientMessageId || existing.clientMessageId == clientMessageId))
             }
-            val nextMessages = sortMessagesNewestFirst(listOf(confirmed) + filtered)
-            _messagesByConversation.update { it + (confirmed.conversationId to nextMessages) }
+            val nextMessages = sortMessagesNewestFirst(listOf(effectiveConfirmed) + filtered)
+            _messagesByConversation.update { it + (effectiveConfirmed.conversationId to nextMessages) }
 
             val currentConversations = _conversations.value
-            val index = currentConversations.indexOfFirst { it.id == confirmed.conversationId }
+            val index = currentConversations.indexOfFirst { it.id == effectiveConfirmed.conversationId }
             if (index >= 0) {
                 conversationExists = true
                 val existingConv = currentConversations[index]
-                val shouldIncrementUnread = confirmed.senderId != currentUserId &&
-                    activeConversationId != confirmed.conversationId
+                val shouldIncrementUnread = effectiveConfirmed.senderId != currentUserId &&
+                    activeConversationId != effectiveConfirmed.conversationId
                 val updatedConv = existingConv.copy(
-                    lastMessage = confirmed,
-                    updatedAt = confirmed.createdAt.ifBlank { existingConv.updatedAt },
-                    updatedAtMillis = maxOf(existingConv.updatedAtMillis, confirmed.createdAtMillis),
+                    lastMessage = effectiveConfirmed,
+                    updatedAt = effectiveConfirmed.createdAt.ifBlank { existingConv.updatedAt },
+                    updatedAtMillis = maxOf(existingConv.updatedAtMillis, effectiveConfirmed.createdAtMillis),
                     unreadCount = if (shouldIncrementUnread) existingConv.unreadCount + 1 else existingConv.unreadCount,
                 )
                 val nextConversations = currentConversations.toMutableList().apply {
@@ -522,6 +704,54 @@ class ChatRepositoryImpl(
 
         if (!conversationExists) {
             getConversation(confirmed.conversationId)
+        }
+    }
+
+    private suspend fun applyUpdatedMessage(updated: ChatMessage) {
+        stateMutex.withLock {
+            val list = _messagesByConversation.value[updated.conversationId].orEmpty()
+            _messagesByConversation.update {
+                it + (updated.conversationId to list.map { msg -> if (msg.id == updated.id) updated else msg })
+            }
+            updateConversationLastMessageLocked(updated.conversationId, updated.id, updated)
+        }
+    }
+
+    private fun updateConversationLastMessageLocked(
+        conversationId: String,
+        messageId: String,
+        updated: ChatMessage,
+    ) {
+        val current = _conversations.value
+        val index = current.indexOfFirst { it.id == conversationId }
+        if (index >= 0 && current[index].lastMessage?.id == messageId) {
+            val next = current.toMutableList()
+            next[index] = current[index].copy(lastMessage = updated)
+            _conversations.value = next
+        }
+    }
+
+    private fun toggleUserReaction(
+        reactions: List<MessageReaction>,
+        emoji: String,
+        userId: String,
+    ): List<MessageReaction> {
+        if (userId.isBlank()) return reactions
+        val existing = reactions.firstOrNull { it.emoji == emoji }
+        return if (existing == null) {
+            reactions + MessageReaction(emoji = emoji, userIds = listOf(userId))
+        } else if (userId in existing.userIds) {
+            reactions.mapNotNull { r ->
+                if (r.emoji != emoji) r
+                else {
+                    val remaining = r.userIds.filterNot { it == userId }
+                    if (remaining.isEmpty()) null else r.copy(userIds = remaining)
+                }
+            }
+        } else {
+            reactions.map { r ->
+                if (r.emoji == emoji) r.copy(userIds = r.userIds + userId) else r
+            }
         }
     }
 
@@ -633,14 +863,25 @@ class ChatRepositoryImpl(
         incoming: List<ChatMessage>,
         isInitialOrRefresh: Boolean,
     ): List<ChatMessage> {
+        val existingById = existing.associateBy { it.id }
+        val enrichedIncoming = incoming.map { msg ->
+            val prev = existingById[msg.id] ?: return@map msg
+            msg.copy(
+                replyTo = msg.replyTo ?: prev.replyTo,
+                reactions = msg.reactions.ifEmpty { prev.reactions },
+                isEdited = msg.isEdited || prev.isEdited,
+                content = if (prev.isDeleted) "" else if (prev.isEdited && !msg.isEdited) prev.content else msg.content,
+                isDeleted = msg.isDeleted || prev.isDeleted,
+            )
+        }
         val pendingOrFailed = existing.filter { it.status != MessageStatus.SENT }
         val base = if (isInitialOrRefresh) {
-            val incomingIds = incoming.mapTo(HashSet()) { it.id }
+            val incomingIds = enrichedIncoming.mapTo(HashSet()) { it.id }
             val olderExisting = existing.filter { it.status == MessageStatus.SENT && it.id !in incomingIds }
-            incoming + olderExisting
+            enrichedIncoming + olderExisting
         } else {
             val existingIds = existing.mapTo(HashSet()) { it.id }
-            existing.filter { it.status == MessageStatus.SENT } + incoming.filterNot { it.id in existingIds }
+            existing.filter { it.status == MessageStatus.SENT } + enrichedIncoming.filterNot { it.id in existingIds }
         }
         val sentById = LinkedHashMap<String, ChatMessage>(base.size)
         base.forEach { sentById[it.id] = it }
@@ -663,6 +904,9 @@ class ChatRepositoryImpl(
         }
         participantMutex.withLock {
             participantCache.clear()
+        }
+        stateMutex.withLock {
+            pendingReplyByClientId.clear()
         }
         typingExpiryJobs.values.forEach { it.cancel() }
         typingExpiryJobs.clear()

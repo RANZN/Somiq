@@ -5,13 +5,17 @@ import com.ranjan.somiq.chat.data.model.ChatSearchUserDto
 import com.ranjan.somiq.chat.data.model.ConversationDto
 import com.ranjan.somiq.chat.data.model.ConversationTypeDto
 import com.ranjan.somiq.chat.data.model.MessageDto
+import com.ranjan.somiq.chat.data.model.MessageReactionDto
 import com.ranjan.somiq.chat.data.model.MessageTypeDto
+import com.ranjan.somiq.chat.data.model.ReplyPreviewDto
 import com.ranjan.somiq.chat.domain.model.ChatConversation
 import com.ranjan.somiq.chat.domain.model.ChatMessage
 import com.ranjan.somiq.chat.domain.model.ChatParticipant
 import com.ranjan.somiq.chat.domain.model.ConversationType
+import com.ranjan.somiq.chat.domain.model.MessageReaction
 import com.ranjan.somiq.chat.domain.model.MessageStatus
 import com.ranjan.somiq.chat.domain.model.MessageType
+import com.ranjan.somiq.chat.domain.model.ReplyPreview
 import com.ranjan.somiq.core.util.parseIsoToEpochMillis
 
 fun ConversationTypeDto.toDomain(): ConversationType = when (this) {
@@ -38,6 +42,19 @@ fun MessageType.toDto(): MessageTypeDto = when (this) {
     MessageType.AUDIO -> MessageTypeDto.AUDIO
 }
 
+fun MessageReactionDto.toDomain(): MessageReaction = MessageReaction(
+    emoji = emoji,
+    userIds = userIds,
+)
+
+fun ReplyPreviewDto.toDomain(): ReplyPreview = ReplyPreview(
+    messageId = messageId,
+    senderId = senderId,
+    senderName = senderName.orEmpty().ifBlank { senderId },
+    content = content,
+    type = type.toDomain(),
+)
+
 fun MessageDto.toDomain(
     clientMessageId: String? = null,
     status: MessageStatus = MessageStatus.SENT,
@@ -51,6 +68,10 @@ fun MessageDto.toDomain(
     createdAt = createdAt,
     createdAtMillis = parseIsoToEpochMillis(createdAt),
     status = status,
+    replyTo = replyTo?.toDomain(),
+    reactions = reactions.map { it.toDomain() },
+    isEdited = !editedAt.isNullOrBlank(),
+    isDeleted = isDeleted,
 )
 
 fun ConversationDto.toDomain(

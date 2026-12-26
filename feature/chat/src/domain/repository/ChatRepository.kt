@@ -4,6 +4,7 @@ import com.ranjan.somiq.chat.domain.model.ChatConversation
 import com.ranjan.somiq.chat.domain.model.ChatMessage
 import com.ranjan.somiq.chat.domain.model.ChatParticipant
 import com.ranjan.somiq.chat.domain.model.MessageType
+import com.ranjan.somiq.chat.domain.model.ReplyPreview
 import com.ranjan.somiq.chat.domain.model.SocketConnectionState
 import com.ranjan.somiq.chat.domain.model.SocketErrorEvent
 import com.ranjan.somiq.core.domain.common.model.PaginationResult
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 interface ChatRepository {
     val connectionState: StateFlow<SocketConnectionState>
     val conversations: StateFlow<List<ChatConversation>>
+    val typingByConversation: StateFlow<Map<String, Set<String>>>
     val reconnected: SharedFlow<Unit>
     val socketErrors: SharedFlow<SocketErrorEvent>
 
@@ -54,12 +56,30 @@ interface ChatRepository {
         content: String,
         type: MessageType = MessageType.TEXT,
         clientMessageId: String,
+        replyTo: ReplyPreview? = null,
     ): Result<ChatMessage>
 
     suspend fun retryFailedMessage(
         conversationId: String,
         clientMessageId: String,
     ): Result<ChatMessage>
+
+    suspend fun editMessage(
+        conversationId: String,
+        messageId: String,
+        newContent: String,
+    ): Result<ChatMessage>
+
+    suspend fun deleteMessage(
+        conversationId: String,
+        messageId: String,
+    ): Result<Unit>
+
+    suspend fun toggleReaction(
+        conversationId: String,
+        messageId: String,
+        emoji: String,
+    ): Result<Unit>
 
     suspend fun uploadChatMedia(
         bytes: ByteArray,

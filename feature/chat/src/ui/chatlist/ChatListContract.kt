@@ -26,6 +26,7 @@ object ChatListContract {
     @Stable
     data class UiState(
         val conversations: List<ChatConversation> = emptyList(),
+        val typingConversations: Set<String> = emptySet(),
         val currentUserId: String? = null,
         val connectionState: SocketConnectionState = SocketConnectionState.DISCONNECTED,
         val isLoading: Boolean = false,

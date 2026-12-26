@@ -6,6 +6,23 @@ expect fun formatLocalTime(epochMillis: Long): String
 
 expect fun formatLocalShortDate(epochMillis: Long): String
 
+expect fun localDayKey(epochMillis: Long): Long
+
+fun formatLocalDayLabel(
+    epochMillis: Long,
+    todayLabel: String,
+    yesterdayLabel: String,
+): String {
+    if (epochMillis <= 0L) return ""
+    val nowDay = localDayKey(currentTimeMillis())
+    val msgDay = localDayKey(epochMillis)
+    return when (nowDay - msgDay) {
+        0L -> todayLabel
+        1L -> yesterdayLabel
+        else -> formatLocalShortDate(epochMillis)
+    }
+}
+
 /**
  * Parses an ISO-8601 timestamp string (e.g. `2026-12-12T03:05:00Z`, `2026-12-12T03:05:00.123Z`,
  * or `2026-12-12T08:35:00+05:30`) into epoch milliseconds, or `0L` if unparseable.

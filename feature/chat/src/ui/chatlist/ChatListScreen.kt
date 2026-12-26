@@ -53,11 +53,14 @@ import com.ranjan.somiq.core.resources.chat_group_default_title
 import com.ranjan.somiq.core.resources.chat_media_audio
 import com.ranjan.somiq.core.resources.chat_media_file
 import com.ranjan.somiq.core.resources.chat_media_image
+import com.ranjan.somiq.core.resources.chat_message_deleted
 import com.ranjan.somiq.core.resources.chat_no_conversations
 import com.ranjan.somiq.core.resources.chat_no_conversations_subtitle
 import com.ranjan.somiq.core.resources.chat_reconnecting
 import com.ranjan.somiq.core.resources.chat_start_conversation
 import com.ranjan.somiq.core.resources.chat_tap_to_retry
+import com.ranjan.somiq.core.resources.chat_typing
+import com.ranjan.somiq.core.resources.chat_you_prefix
 import com.ranjan.somiq.core.util.formatLocalShortDate
 import com.ranjan.somiq.core.util.formatLocalTime
 import com.ranjan.somiq.core.util.currentTimeMillis
@@ -191,6 +194,7 @@ fun ChatListScreen(
                                 ConversationItem(
                                     conversation = conversation,
                                     currentUserId = uiState.currentUserId,
+                                    isTyping = conversation.id in uiState.typingConversations,
                                     onClick = { onIntent(Intent.OnConversationClick(conversation)) },
                                 )
                                 HorizontalDivider(
@@ -224,6 +228,7 @@ fun ChatListScreen(
 private fun ConversationItem(
     conversation: ChatConversation,
     currentUserId: String?,
+    isTyping: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -234,12 +239,19 @@ private fun ConversationItem(
     )
     val avatarUrl = conversation.displayAvatarUrl(currentUserId)
     val lastMsg = conversation.lastMessage
-    val preview = when (lastMsg?.type) {
-        MessageType.IMAGE -> stringResource(Res.string.chat_media_image)
-        MessageType.AUDIO -> stringResource(Res.string.chat_media_audio)
-        MessageType.FILE -> stringResource(Res.string.chat_media_file)
-        MessageType.TEXT -> lastMsg.content
-        null -> ""
+    val rawPreview = when {
+        lastMsg == null -> ""
+        lastMsg.isDeleted -> stringResource(Res.string.chat_message_deleted)
+        lastMsg.type == MessageType.IMAGE -> stringResource(Res.string.chat_media_image)
+        lastMsg.type == MessageType.AUDIO -> stringResource(Res.string.chat_media_audio)
+        lastMsg.type == MessageType.FILE -> stringResource(Res.string.chat_media_file)
+        else -> lastMsg.content
+    }
+    val preview = when {
+        isTyping -> stringResource(Res.string.chat_typing)
+        lastMsg != null && !lastMsg.isDeleted && lastMsg.senderId == currentUserId && rawPreview.isNotBlank() ->
+            stringResource(Res.string.chat_you_prefix, rawPreview)
+        else -> rawPreview
     }
     val timeLabel = formatConversationTimestamp(
         epochMillis = lastMsg?.createdAtMillis?.takeIf { it > 0L } ?: conversation.updatedAtMillis,
@@ -300,12 +312,12 @@ private fun ConversationItem(
                 Text(
                     text = preview,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (hasUnread) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                    color = when {
+                        isTyping -> MaterialTheme.colorScheme.primary
+                        hasUnread -> MaterialTheme.colorScheme.onSurface
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    fontWeight = if (hasUnread) FontWeight.Medium else FontWeight.Normal,
+                    fontWeight = if (hasUnread || isTyping) FontWeight.Medium else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(end = 8.dp),

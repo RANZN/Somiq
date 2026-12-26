@@ -13,6 +13,30 @@ sealed interface SocketCommand {
         val content: String,
         val messageType: MessageTypeDto = MessageTypeDto.TEXT,
         val clientMessageId: String? = null,
+        val replyToMessageId: String? = null,
+    ) : SocketCommand
+
+    @Serializable
+    @SerialName("edit_message")
+    data class EditMessage(
+        val conversationId: String,
+        val messageId: String,
+        val content: String,
+    ) : SocketCommand
+
+    @Serializable
+    @SerialName("delete_message")
+    data class DeleteMessage(
+        val conversationId: String,
+        val messageId: String,
+    ) : SocketCommand
+
+    @Serializable
+    @SerialName("toggle_reaction")
+    data class ToggleReaction(
+        val conversationId: String,
+        val messageId: String,
+        val emoji: String,
     ) : SocketCommand
 
     @Serializable
@@ -82,6 +106,27 @@ sealed interface SocketEvent {
     data class Error(
         val code: String,
         val message: String,
+    ) : SocketEvent
+
+    @Serializable
+    @SerialName("message_edited")
+    data class MessageEdited(
+        val message: MessageDto,
+    ) : SocketEvent
+
+    @Serializable
+    @SerialName("message_deleted")
+    data class MessageDeleted(
+        val conversationId: String,
+        val messageId: String,
+    ) : SocketEvent
+
+    @Serializable
+    @SerialName("message_reaction_updated")
+    data class MessageReactionUpdated(
+        val conversationId: String,
+        val messageId: String,
+        val reactions: List<MessageReactionDto> = emptyList(),
     ) : SocketEvent
 }
 

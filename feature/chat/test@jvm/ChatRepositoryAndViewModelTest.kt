@@ -1,5 +1,6 @@
 package com.ranjan.somiq.chat
 
+import com.ranjan.somiq.chat.data.local.InMemoryChatLocalDataSource
 import com.ranjan.somiq.chat.data.model.ConversationDto
 import com.ranjan.somiq.chat.data.model.ConversationTypeDto
 import com.ranjan.somiq.chat.data.model.MessageDto
@@ -8,6 +9,10 @@ import com.ranjan.somiq.chat.data.model.SocketCommand
 import com.ranjan.somiq.chat.data.model.SocketEvent
 import com.ranjan.somiq.chat.data.remote.ChatWebSocketClient
 import com.ranjan.somiq.chat.data.repository.ChatRepositoryImpl
+import com.ranjan.somiq.chat.domain.model.ChatConversation
+import com.ranjan.somiq.chat.domain.model.ChatMessage
+import com.ranjan.somiq.chat.domain.model.ChatParticipant
+import com.ranjan.somiq.chat.domain.model.ConversationType
 import com.ranjan.somiq.chat.domain.model.MessageStatus
 import com.ranjan.somiq.chat.domain.model.MessageType
 import com.ranjan.somiq.chat.domain.model.SocketConnectionState
@@ -531,6 +536,79 @@ class ChatRepositoryAndViewModelTest {
                     }
                 }
                 assertEquals("conv-new", listVm.uiState.value.conversations.first().id)
+            } finally {
+                httpClient.close()
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun `offline-first loads cached conversations and messages immediately even when API fails`(): Unit =
+        withStubHttpServer(
+            handler = { StubHttpResponse(500, "Internal Server Error", """{"message":"offline"}""") }
+        ) { baseUrl, _ ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val httpClient = provideNonAuthHttpClient(baseUrl)
+            val ws = FakeWebSocketClient().apply { socketOnline = false }
+            val auth = FakeAuthStateManager("user-1")
+            val local = InMemoryChatLocalDataSource()
+            local.upsertConversation(
+                ChatConversation(
+                    id = "cached-conv",
+                    type = ConversationType.DIRECT,
+                    createdAt = "2026-12-26T10:00:00Z",
+                    updatedAt = "2026-12-26T10:00:00Z",
+                    updatedAtMillis = 1_000L,
+                    participantIds = listOf("user-1", "user-2"),
+                    participants = listOf(ChatParticipant("user-2", "Cached User", "cached")),
+                )
+            )
+            local.upsertMessage(
+                ChatMessage(
+                    id = "cached-msg",
+                    conversationId = "cached-conv",
+                    senderId = "user-2",
+                    content = "Cached offline message",
+                    type = MessageType.TEXT,
+                    createdAt = "2026-12-26T10:00:00Z",
+                    createdAtMillis = 1_000L,
+                )
+            )
+
+            val repo = ChatRepositoryImpl(httpClient, ws, auth, scope, local)
+            try {
+                val listVm = ChatListViewModel(GetConversationsUseCase(repo), repo)
+                withTimeout(2_000) {
+                    while (listVm.uiState.value.conversations.isEmpty() || listVm.uiState.value.isLoading) {
+                        delay(20)
+                    }
+                }
+                assertEquals(1, listVm.uiState.value.conversations.size)
+                assertEquals(null, listVm.uiState.value.error)
+
+                val convVm = ConversationViewModel(
+                    initialConversationId = null,
+                    targetUserId = "user-2",
+                    initialTitle = null,
+                    chatRepository = repo,
+                    createConversationUseCase = CreateConversationUseCase(repo),
+                    getMessagesUseCase = GetMessagesUseCase(repo),
+                    sendMessageUseCase = SendMessageUseCase(repo),
+                    editMessageUseCase = EditMessageUseCase(repo),
+                    deleteMessageUseCase = DeleteMessageUseCase(repo),
+                    toggleReactionUseCase = ToggleReactionUseCase(repo),
+                    markAsReadUseCase = MarkAsReadUseCase(repo),
+                    uploadChatMediaUseCase = UploadChatMediaUseCase(repo),
+                    mediaPicker = FakeMediaPicker(),
+                )
+                withTimeout(2_000) {
+                    while (convVm.uiState.value.messages.isEmpty() || convVm.uiState.value.isLoading) {
+                        delay(20)
+                    }
+                }
+                assertEquals("cached-conv", convVm.uiState.value.conversationId)
+                assertEquals("Cached offline message", convVm.uiState.value.messages.first().content)
+                assertEquals(null, convVm.uiState.value.error)
             } finally {
                 httpClient.close()
                 scope.cancel()

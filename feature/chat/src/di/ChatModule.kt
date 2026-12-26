@@ -1,5 +1,7 @@
 package com.ranjan.somiq.chat.di
 
+import com.ranjan.somiq.chat.data.local.ChatLocalDataSource
+import com.ranjan.somiq.chat.data.local.InMemoryChatLocalDataSource
 import com.ranjan.somiq.chat.data.remote.ChatWebSocketClient
 import com.ranjan.somiq.chat.data.remote.KtorChatWebSocketClient
 import com.ranjan.somiq.chat.data.repository.ChatRepositoryImpl
@@ -45,6 +47,7 @@ val chatModule = module {
             webSocketClient = get(),
             authStateManager = get(),
             appScope = get<CoroutineScope>(),
+            localDataSource = getOrNull<ChatLocalDataSource>() ?: InMemoryChatLocalDataSource(),
         )
     }
 

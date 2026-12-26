@@ -181,9 +181,15 @@ class ConversationViewModel(
         if (uiState.value.isLoading) return
         viewModelScope.launch {
             val uid = chatRepository.getCurrentUserId()
-            uiState.update { it.copy(isLoading = true, error = null, currentUserId = uid) }
+            uiState.update { it.copy(currentUserId = uid, error = null) }
 
-            val convId = uiState.value.conversationId ?: run {
+            val localResolvedConv = uiState.value.conversationId?.let { id ->
+                chatRepository.getLocalConversation(id)
+            } ?: targetUserId?.let { target ->
+                chatRepository.findLocalDirectConversation(target)
+            }
+
+            val convId = uiState.value.conversationId ?: localResolvedConv?.id ?: run {
                 val target = targetUserId
                 if (target.isNullOrBlank()) {
                     uiState.update {
@@ -195,6 +201,7 @@ class ConversationViewModel(
                     }
                     return@launch
                 }
+                uiState.update { it.copy(isLoading = true) }
                 val created = createConversationUseCase.direct(target)
                 created.fold(
                     onSuccess = { conv ->
@@ -213,6 +220,16 @@ class ConversationViewModel(
                 )
             }
 
+            val cachedMessages = chatRepository.getLocalMessages(convId)
+            uiState.update {
+                it.copy(
+                    conversationId = convId,
+                    conversation = it.conversation ?: localResolvedConv,
+                    messages = if (it.messages.isEmpty()) cachedMessages else it.messages,
+                    isLoading = cachedMessages.isEmpty() && it.messages.isEmpty(),
+                )
+            }
+
             chatRepository.setActiveConversation(convId)
             startObservingConversation(convId)
             if (uiState.value.conversation == null) {
@@ -220,7 +237,7 @@ class ConversationViewModel(
                     uiState.update { it.copy(conversation = conv) }
                 }
             }
-            loadInitialMessages(convId, showLoading = true)
+            loadInitialMessages(convId, showLoading = cachedMessages.isEmpty() && uiState.value.messages.isEmpty())
         }
     }
 
@@ -284,9 +301,6 @@ class ConversationViewModel(
                     isLoading = false,
                     error = if (it.messages.isEmpty()) appError else null,
                 )
-            }
-            if (uiState.value.messages.isNotEmpty()) {
-                showSnackbar(appError)
             }
         }
     }

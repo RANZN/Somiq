@@ -29,6 +29,10 @@ interface ChatRepository {
 
     suspend fun getCurrentUserId(): String?
 
+    suspend fun findLocalDirectConversation(targetUserId: String): ChatConversation?
+    suspend fun getLocalConversation(conversationId: String): ChatConversation?
+    suspend fun getLocalMessages(conversationId: String): List<ChatMessage>
+
     suspend fun getConversations(
         limit: Int = 20,
         after: String? = null,

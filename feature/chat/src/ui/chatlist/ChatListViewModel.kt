@@ -35,7 +35,12 @@ class ChatListViewModel(
         }
         viewModelScope.launch {
             getConversationsUseCase.conversations.collect { list ->
-                uiState.update { it.copy(conversations = list) }
+                uiState.update {
+                    it.copy(
+                        conversations = list,
+                        error = if (list.isNotEmpty()) null else it.error,
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -81,7 +86,14 @@ class ChatListViewModel(
         if (uiState.value.isLoading) return
         viewModelScope.launch {
             val uid = chatRepository.getCurrentUserId()
-            uiState.update { it.copy(isLoading = true, error = null, currentUserId = uid) }
+            val hasCached = uiState.value.conversations.isNotEmpty()
+            uiState.update {
+                it.copy(
+                    isLoading = !hasCached,
+                    error = null,
+                    currentUserId = uid,
+                )
+            }
             getConversationsUseCase(limit = PAGE_LIMIT, after = null, refresh = true)
                 .onSuccess { page ->
                     uiState.update {
@@ -96,7 +108,11 @@ class ChatListViewModel(
                     uiState.update {
                         it.copy(
                             isLoading = false,
-                            error = e.toAppError(ScreenError.LoadChatsFailed),
+                            error = if (it.conversations.isEmpty()) {
+                                e.toAppError(ScreenError.LoadChatsFailed)
+                            } else {
+                                null
+                            },
                         )
                     }
                 }

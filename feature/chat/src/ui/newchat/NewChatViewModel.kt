@@ -111,10 +111,20 @@ class NewChatViewModel(
 
         if (state.isCreating) return
         viewModelScope.launch {
+            val uid = chatRepository.getCurrentUserId()
+            chatRepository.findLocalDirectConversation(user.id)?.let { localConv ->
+                emitEffect(
+                    Effect.NavigateToConversation(
+                        conversationId = localConv.id,
+                        otherUserId = user.id,
+                        title = localConv.displayTitle(uid).ifBlank { user.name },
+                    )
+                )
+                return@launch
+            }
             uiState.update { it.copy(isCreating = true) }
             createConversationUseCase.direct(user.id).fold(
                 onSuccess = { conv ->
-                    val uid = chatRepository.getCurrentUserId()
                     uiState.update { it.copy(isCreating = false) }
                     emitEffect(
                         Effect.NavigateToConversation(

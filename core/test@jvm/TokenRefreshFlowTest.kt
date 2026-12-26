@@ -1,12 +1,18 @@
 package com.ranjan.somiq.core.data.network
 
 import com.ranjan.somiq.core.data.local.AuthStateManager
+import com.ranjan.somiq.core.data.model.AuthToken
 import io.ktor.client.call.body
 import io.ktor.client.request.get
+import io.ktor.http.URLProtocol
 import io.ktor.http.Url
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.serialization.Serializable
 import java.io.BufferedInputStream
 import java.net.InetAddress
@@ -169,7 +175,11 @@ class TokenRefreshFlowTest {
         val tokenProvider = FakeTokenProvider(accessToken = "expired-access", refreshToken = "valid-refresh")
         val authStateManager = FakeAuthStateManager("user-1")
         val nonAuthClient = provideNonAuthHttpClient(baseUrl)
-        val refresher = TokenRefresherImpl(tokenProvider, authStateManager, nonAuthClient)
+        val refresher = TokenRefresherImpl(
+            tokenProvider = tokenProvider,
+            sessionCleaner = SessionCleanerImpl(tokenProvider, authStateManager),
+            refreshApi = KtorAuthRefreshApi(nonAuthClient),
+        )
         val authClient = provideAuthHttpClient(tokenProvider, refresher, baseUrl)
 
         try {
@@ -208,7 +218,11 @@ class TokenRefreshFlowTest {
         val transientTokens = FakeTokenProvider(accessToken = "expired", refreshToken = "good-refresh")
         val transientAuth = FakeAuthStateManager("user-1")
         val nonAuthClient = provideNonAuthHttpClient(baseUrl)
-        val transientRefresher = TokenRefresherImpl(transientTokens, transientAuth, nonAuthClient)
+        val transientRefresher = TokenRefresherImpl(
+            tokenProvider = transientTokens,
+            sessionCleaner = SessionCleanerImpl(transientTokens, transientAuth),
+            refreshApi = KtorAuthRefreshApi(nonAuthClient),
+        )
         val transientClient = provideAuthHttpClient(transientTokens, transientRefresher, baseUrl)
 
         val transientResult = safeApiCall<ProtectedPayload>(
@@ -222,7 +236,11 @@ class TokenRefreshFlowTest {
 
         val expiredTokens = FakeTokenProvider(accessToken = "expired", refreshToken = "revoked-refresh")
         val expiredAuth = FakeAuthStateManager("user-1")
-        val expiredRefresher = TokenRefresherImpl(expiredTokens, expiredAuth, nonAuthClient)
+        val expiredRefresher = TokenRefresherImpl(
+            tokenProvider = expiredTokens,
+            sessionCleaner = SessionCleanerImpl(expiredTokens, expiredAuth),
+            refreshApi = KtorAuthRefreshApi(nonAuthClient),
+        )
         val expiredClient = provideAuthHttpClient(expiredTokens, expiredRefresher, baseUrl)
 
         val expiredResult = safeApiCall<ProtectedPayload>(
@@ -245,5 +263,130 @@ class TokenRefreshFlowTest {
 
         expiredClient.close()
         nonAuthClient.close()
+    }
+
+    @Test
+    fun `non-auth refresh failures preserve session while explicit auth failures clear session`(): Unit = runBlocking {
+        val transientErrors = listOf(
+            NetworkException.NoNetwork(),
+            NetworkException.Timeout(),
+            NetworkException.Generic("connection reset"),
+            ApiException.ServerError(500),
+            ApiException.ServerError(503),
+            IllegalStateException("malformed response"),
+        )
+        transientErrors.forEach { error ->
+            val tokens = FakeTokenProvider(accessToken = "expired", refreshToken = "valid-refresh")
+            val auth = FakeAuthStateManager("user-1")
+            val refresher = TokenRefresherImpl(
+                tokenProvider = tokens,
+                sessionCleaner = SessionCleanerImpl(tokens, auth),
+                refreshApi = object : AuthRefreshApi {
+                    override suspend fun refresh(refreshToken: String): Result<AuthToken> = Result.failure(error)
+                },
+            )
+
+            assertEquals(RefreshResult.TransientFailure, refresher.tryRefresh(), "Expected TransientFailure for $error")
+            assertEquals("valid-refresh", tokens.getRefreshToken())
+            assertEquals("user-1", auth.getUserId())
+        }
+
+        val permanentErrors = listOf(
+            ApiException.Unauthorized(),
+            ApiException.ServerError(400),
+            ApiException.ServerError(403),
+        )
+        permanentErrors.forEach { error ->
+            val tokens = FakeTokenProvider(accessToken = "expired", refreshToken = "revoked-refresh")
+            val auth = FakeAuthStateManager("user-1")
+            val refresher = TokenRefresherImpl(
+                tokenProvider = tokens,
+                sessionCleaner = SessionCleanerImpl(tokens, auth),
+                refreshApi = object : AuthRefreshApi {
+                    override suspend fun refresh(refreshToken: String): Result<AuthToken> = Result.failure(error)
+                },
+            )
+
+            assertEquals(RefreshResult.SessionCleared, refresher.tryRefresh(), "Expected SessionCleared for $error")
+            assertNull(tokens.getAccessToken())
+            assertNull(tokens.getRefreshToken())
+            assertNull(auth.getUserId())
+        }
+
+        val blankTokens = FakeTokenProvider(accessToken = "expired", refreshToken = "   ")
+        val blankAuth = FakeAuthStateManager("user-1")
+        var refreshCalled = false
+        val blankRefresher = TokenRefresherImpl(
+            tokenProvider = blankTokens,
+            sessionCleaner = SessionCleanerImpl(blankTokens, blankAuth),
+            refreshApi = object : AuthRefreshApi {
+                override suspend fun refresh(refreshToken: String): Result<AuthToken> {
+                    refreshCalled = true
+                    return Result.success(AuthToken("new-a", "new-r"))
+                }
+            },
+        )
+        assertEquals(RefreshResult.SessionCleared, blankRefresher.tryRefresh())
+        assertEquals(false, refreshCalled)
+        assertNull(blankTokens.getAccessToken())
+        assertNull(blankAuth.getUserId())
+    }
+
+    @Test
+    fun `isSameOrigin compares protocol host and port including default ports`() {
+        val target = Url("http://localhost:9000")
+        assertTrue(isSameOrigin("localhost", URLProtocol.HTTP, 9000, target))
+        assertEquals(false, isSameOrigin("localhost", URLProtocol.HTTP, 3000, target))
+        assertEquals(false, isSameOrigin("localhost", URLProtocol.HTTPS, 9000, target))
+        assertEquals(false, isSameOrigin("other.host", URLProtocol.HTTP, 9000, target))
+
+        val httpsTarget = Url("https://api.example.com")
+        assertTrue(isSameOrigin("api.example.com", URLProtocol.HTTPS, 0, httpsTarget))
+        assertTrue(isSameOrigin("api.example.com", URLProtocol.HTTPS, 443, httpsTarget))
+        assertEquals(false, isSameOrigin("api.example.com", URLProtocol.HTTPS, 8443, httpsTarget))
+    }
+
+    @Test
+    fun `concurrent tryRefresh calls are serialized by mutex`(): Unit = runBlocking {
+        val activeCalls = AtomicInteger(0)
+        val maxActiveCalls = AtomicInteger(0)
+        val generation = AtomicInteger(1)
+        val validRefreshTokens = mutableSetOf("r1")
+        val tokens = FakeTokenProvider(accessToken = "a1", refreshToken = "r1")
+        val auth = FakeAuthStateManager("user-1")
+
+        val refresher = TokenRefresherImpl(
+            tokenProvider = tokens,
+            sessionCleaner = SessionCleanerImpl(tokens, auth),
+            refreshApi = object : AuthRefreshApi {
+                override suspend fun refresh(refreshToken: String): Result<AuthToken> {
+                    val active = activeCalls.incrementAndGet()
+                    maxActiveCalls.updateAndGet { maxOf(it, active) }
+                    try {
+                        delay(50)
+                        if (!validRefreshTokens.remove(refreshToken)) {
+                            return Result.failure(ApiException.Unauthorized())
+                        }
+                        val next = generation.incrementAndGet()
+                        val nextToken = AuthToken("a$next", "r$next")
+                        validRefreshTokens.add(nextToken.refreshToken)
+                        return Result.success(nextToken)
+                    } finally {
+                        activeCalls.decrementAndGet()
+                    }
+                }
+            },
+        )
+
+        val results = listOf(
+            async { refresher.tryRefresh() },
+            async { refresher.tryRefresh() },
+        ).awaitAll()
+
+        assertEquals(1, maxActiveCalls.get(), "Expected refreshes to run sequentially")
+        assertTrue(results.all { it is RefreshResult.Success }, "Expected both refreshes to succeed, got $results")
+        assertEquals("a3", tokens.getAccessToken())
+        assertEquals("r3", tokens.getRefreshToken())
+        assertEquals("user-1", auth.getUserId())
     }
 }

@@ -417,10 +417,7 @@ class ChatRepositoryAndViewModelTest {
                           "type": "DIRECT",
                           "title": null,
                           "createdAt": "2026-12-12T03:00:00Z",
-                          "updatedAt": "2026-12-12T03:00:00Z",
-                          "participantIds": ["user-1", "user-2"],
-                          "lastMessage": null,
-                          "unreadCount": 0
+                          "participantIds": ["user-1", "user-2"]
                         }
                         """.trimIndent()
                     )

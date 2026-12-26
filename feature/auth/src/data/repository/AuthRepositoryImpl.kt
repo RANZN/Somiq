@@ -14,6 +14,7 @@ import com.ranjan.somiq.auth.domain.repository.AuthRepository
 import com.ranjan.somiq.core.data.local.AuthStateManager
 import com.ranjan.somiq.core.data.local.DeviceIdProvider
 import com.ranjan.somiq.core.data.network.NetworkException
+import com.ranjan.somiq.core.data.network.SessionCleaner
 import com.ranjan.somiq.core.data.network.TokenProvider
 import com.ranjan.somiq.core.data.network.clearCachedAuthTokens
 import io.ktor.client.HttpClient
@@ -42,6 +43,7 @@ class AuthRepositoryImpl(
     private val authHttpClient: HttpClient,
     private val tokenProvider: TokenProvider,
     private val authStateManager: AuthStateManager,
+    private val sessionCleaner: SessionCleaner,
     private val deviceIdProvider: DeviceIdProvider,
 ) : AuthRepository {
 
@@ -219,17 +221,22 @@ class AuthRepositoryImpl(
     override suspend fun logoutUser(): Boolean {
         val refreshToken = tokenProvider.getRefreshToken()
 
-        tokenProvider.clearToken()
-        authStateManager.clearUserId()
+        sessionCleaner.clear()
+        authHttpClient.clearCachedAuthTokens()
 
-        refreshToken?.let {
-            runCatching {
-                authHttpClient.post("auth/logout") {
+        refreshToken?.takeIf { it.isNotBlank() }?.let {
+            try {
+                // Use non-auth client so Ktor's Bearer Auth plugin neither overrides the header
+                // nor triggers a token refresh during logout.
+                nonAuthHttpClient.post("auth/logout") {
                     header(HttpHeaders.Authorization, "Bearer $it")
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Local session is already cleared; ignore remote logout failures.
             }
         }
-        authHttpClient.clearCachedAuthTokens()
 
         return true
     }

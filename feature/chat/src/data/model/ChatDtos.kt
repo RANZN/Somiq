@@ -35,7 +35,7 @@ data class ConversationDto(
     val type: ConversationTypeDto = ConversationTypeDto.DIRECT,
     val title: String? = null,
     val createdAt: String,
-    val updatedAt: String,
+    val updatedAt: String? = null,
     val participantIds: List<String> = emptyList(),
     val lastMessage: MessageDto? = null,
     val unreadCount: Int = 0,

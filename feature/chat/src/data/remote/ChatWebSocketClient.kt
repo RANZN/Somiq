@@ -6,6 +6,7 @@ import com.ranjan.somiq.chat.data.model.SocketEvent
 import com.ranjan.somiq.chat.domain.model.SocketConnectionState
 import com.ranjan.somiq.core.consts.BASE_URL
 import com.ranjan.somiq.core.data.local.AuthStateManager
+import com.ranjan.somiq.core.data.network.RefreshResult
 import com.ranjan.somiq.core.data.network.TokenProvider
 import com.ranjan.somiq.core.data.network.TokenRefresher
 import io.ktor.client.HttpClient
@@ -22,7 +23,9 @@ import io.ktor.websocket.readText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -162,8 +165,8 @@ class KtorChatWebSocketClient(
             try {
                 var accessToken = tokenProvider.getAccessToken()
                 if (accessToken.isNullOrBlank()) {
-                    val refreshed = tokenRefresher.tryRefresh(tokenProvider.getRefreshToken())
-                    accessToken = refreshed?.accessToken
+                    val refreshed = tokenRefresher.tryRefresh()
+                    accessToken = (refreshed as? RefreshResult.Success)?.tokens?.accessToken
                 }
 
                 if (!accessToken.isNullOrBlank()) {
@@ -204,7 +207,11 @@ class KtorChatWebSocketClient(
             } catch (_: Exception) {
                 if (!reachedConnected) {
                     runCatching {
-                        tokenRefresher.tryRefresh(tokenProvider.getRefreshToken())
+                        tokenRefresher.tryRefresh()
+                    }.onFailure {
+                        if (it is CancellationException) {
+                            currentCoroutineContext().ensureActive()
+                        }
                     }
                 }
             } finally {

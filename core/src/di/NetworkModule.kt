@@ -9,6 +9,10 @@ import com.ranjan.somiq.core.data.local.DeviceIdProviderImpl
 import com.ranjan.somiq.core.data.local.TokenStorage
 import com.ranjan.somiq.core.data.local.TokenStorageImpl
 import com.ranjan.somiq.core.data.local.createTokenDataStore
+import com.ranjan.somiq.core.data.network.AuthRefreshApi
+import com.ranjan.somiq.core.data.network.KtorAuthRefreshApi
+import com.ranjan.somiq.core.data.network.SessionCleaner
+import com.ranjan.somiq.core.data.network.SessionCleanerImpl
 import com.ranjan.somiq.core.data.network.TokenProvider
 import com.ranjan.somiq.core.data.network.TokenProviderImpl
 import com.ranjan.somiq.core.data.network.TokenRefresher
@@ -34,7 +38,7 @@ val networkModule = module {
     single<CoroutineScope> { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
 
     single<HttpClient>(NonAuthClient) {
-        provideNonAuthHttpClient()
+        provideNonAuthHttpClient(engineFactory = get())
     }
 
     single<DataStore<Preferences>> { createTokenDataStore() }
@@ -43,28 +47,34 @@ val networkModule = module {
 
     singleOf(::TokenProviderImpl) bind TokenProvider::class
     singleOf(::AuthStateManagerImpl) bind AuthStateManager::class
+    singleOf(::SessionCleanerImpl) bind SessionCleaner::class
+
+    single<AuthRefreshApi> {
+        KtorAuthRefreshApi(nonAuthHttpClient = get(NonAuthClient))
+    }
 
     single<TokenRefresher> {
         TokenRefresherImpl(
             tokenProvider = get(),
-            authStateManager = get(),
-            nonAuthHttpClient = get(NonAuthClient)
+            sessionCleaner = get(),
+            refreshApi = get(),
         )
     }
 
     single<HttpClient> {
         provideAuthHttpClient(
             tokenProvider = get(),
-            tokenRefresher = get()
+            tokenRefresher = get(),
+            engineFactory = get(),
         )
     }
 
     single<HttpClient>(ImageClient) {
-        provideImageHttpClient()
+        provideImageHttpClient(engineFactory = get())
     }
 
     single<HttpClient>(WsClient) {
-        provideWebSocketHttpClient()
+        provideWebSocketHttpClient(engineFactory = get())
     }
 
     single {

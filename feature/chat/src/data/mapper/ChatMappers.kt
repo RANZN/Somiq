@@ -55,18 +55,21 @@ fun MessageDto.toDomain(
 
 fun ConversationDto.toDomain(
     participants: List<ChatParticipant> = emptyList(),
-): ChatConversation = ChatConversation(
-    id = id,
-    type = type.toDomain(),
-    title = title,
-    createdAt = createdAt,
-    updatedAt = updatedAt,
-    updatedAtMillis = parseIsoToEpochMillis(updatedAt),
-    participantIds = participantIds,
-    participants = participants,
-    lastMessage = lastMessage?.toDomain(),
-    unreadCount = unreadCount,
-)
+): ChatConversation {
+    val effectiveUpdatedAt = updatedAt ?: createdAt
+    return ChatConversation(
+        id = id,
+        type = type.toDomain(),
+        title = title,
+        createdAt = createdAt,
+        updatedAt = effectiveUpdatedAt,
+        updatedAtMillis = parseIsoToEpochMillis(effectiveUpdatedAt),
+        participantIds = participantIds,
+        participants = participants,
+        lastMessage = lastMessage?.toDomain(),
+        unreadCount = unreadCount,
+    )
+}
 
 fun ChatAccountUserDto.toParticipant(): ChatParticipant = ChatParticipant(
     id = id,

@@ -159,4 +159,61 @@ val SomiQSplashIcon: ImageVector
         return _somiqIcon!!
     }
 
+val SomiQBrandMarkIcon: ImageVector
+    get() {
+        if (_somiqBrandMarkIcon != null) return _somiqBrandMarkIcon!!
+        _somiqBrandMarkIcon = ImageVector.Builder(
+            name = "SomiQBrandMark",
+            defaultWidth = 200.dp,
+            defaultHeight = 212.dp,
+            viewportWidth = 200f,
+            viewportHeight = 212f,
+        ).apply {
+            path(fill = SolidColor(Color(0xFFFFE600))) {
+                moveTo(40f, 0f)
+                horizontalLineTo(160f)
+                curveTo(182.09f, 0f, 200f, 17.9f, 200f, 40f)
+                verticalLineTo(140f)
+                curveTo(200f, 162.1f, 182.09f, 180f, 160f, 180f)
+                horizontalLineTo(130f)
+                lineTo(162f, 212f)
+                lineTo(108f, 180f)
+                horizontalLineTo(40f)
+                curveTo(17.9f, 180f, 0f, 162.1f, 0f, 140f)
+                verticalLineTo(40f)
+                curveTo(0f, 17.9f, 17.9f, 0f, 40f, 0f)
+                close()
+            }
+            path(fill = SolidColor(Color(0x380F1423))) {
+                moveTo(145f, 90f)
+                curveTo(145f, 114.85f, 124.85f, 135f, 100f, 135f)
+                curveTo(75.15f, 135f, 55f, 114.85f, 55f, 90f)
+                curveTo(55f, 65.15f, 75.15f, 45f, 100f, 45f)
+                curveTo(124.85f, 45f, 145f, 65.15f, 145f, 90f)
+                close()
+            }
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 16f,
+            ) {
+                moveTo(145f, 90f)
+                curveTo(145f, 114.85f, 124.85f, 135f, 100f, 135f)
+                curveTo(75.15f, 135f, 55f, 114.85f, 55f, 90f)
+                curveTo(55f, 65.15f, 75.15f, 45f, 100f, 45f)
+                curveTo(124.85f, 45f, 145f, 65.15f, 145f, 90f)
+                close()
+            }
+            path(fill = SolidColor(Color.White)) {
+                moveTo(176f, 34f)
+                curveTo(176f, 40.6f, 170.6f, 46f, 164f, 46f)
+                curveTo(157.4f, 46f, 152f, 40.6f, 152f, 34f)
+                curveTo(152f, 27.4f, 157.4f, 22f, 164f, 22f)
+                curveTo(170.6f, 22f, 176f, 27.4f, 176f, 34f)
+                close()
+            }
+        }.build()
+        return _somiqBrandMarkIcon!!
+    }
+
 private var _somiqIcon: ImageVector? = null
+private var _somiqBrandMarkIcon: ImageVector? = null

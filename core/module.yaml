@@ -4,11 +4,11 @@ product:
 
 dependencies:
   - $libs.koin.core : exported
-  - $libs.runtime
+  - $libs.runtime : exported
   - $libs.foundation
   - $libs.material3
   - $libs.ui
-  - $libs.components.resources
+  - $libs.components.resources : exported
   - $libs.ui.tooling.preview
   - $libs.androidx.lifecycle.viewmodelCompose
   - $libs.androidx.lifecycle.runtimeCompose

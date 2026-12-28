@@ -1,4 +1,4 @@
-package com.ranjan.somiq.chat.ui.components
+package com.ranjan.somiq.chat.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box

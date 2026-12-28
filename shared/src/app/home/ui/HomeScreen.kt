@@ -16,16 +16,18 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import com.ranjan.somiq.app.home.ui.HomeContract.Intent
 import com.ranjan.somiq.app.home.ui.components.BottomNavigationBar
-import com.ranjan.somiq.chat.ui.chatlist.ChatListScreenHost
 import com.ranjan.somiq.core.presentation.model.ScreenUiConfig
 import com.ranjan.somiq.core.presentation.snackbar.LocalSnackbar
 import com.ranjan.somiq.feed.ui.FeedScreenHost
+import com.ranjan.somiq.navigation.LocalChatUiProvider
 import com.ranjan.somiq.profile.ui.ProfileScreenHost
 
 @Composable
 fun HomeScreen(
     state: HomeContract.UiState,
     action: (Intent) -> Unit,
+    onStartVoiceCall: (userId: String, userName: String) -> Unit = { _, _ -> },
+    onStartVideoCall: (userId: String, userName: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = LocalSnackbar.current
@@ -81,14 +83,16 @@ fun HomeScreen(
         ) { page ->
             when (HomeTab.fromIndex(page)) {
                 HomeTab.ChatLists -> {
-                    ChatListScreenHost(
+                    LocalChatUiProvider.current?.ChatList(
                         onConfigureUi = {
                             uiConfigs[HomeTab.ChatLists] = it
                         },
                         onNavigateToConversation = { conversationId, otherUserId, title ->
                             action(Intent.NavigateToConversation(conversationId, otherUserId, title))
                         },
-                        onNewChat = { action(Intent.NewChat) }
+                        onNewChat = { action(Intent.NewChat) },
+                        onStartVoiceCall = onStartVoiceCall,
+                        onStartVideoCall = onStartVideoCall,
                     )
                 }
 

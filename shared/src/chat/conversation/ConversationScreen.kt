@@ -1,4 +1,4 @@
-package com.ranjan.somiq.chat.ui.conversation
+package com.ranjan.somiq.chat.conversation
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -129,12 +131,19 @@ import com.ranjan.somiq.chat.domain.model.MessageStatus
 import com.ranjan.somiq.chat.domain.model.MessageType
 import com.ranjan.somiq.chat.domain.model.ReplyPreview
 import com.ranjan.somiq.chat.domain.model.SocketConnectionState
-import com.ranjan.somiq.chat.ui.components.ChatAvatar
+import com.ranjan.somiq.chat.components.ChatAvatar
+import com.ranjan.somiq.chat.ui.CHAT_QUICK_REACTIONS
+import com.ranjan.somiq.chat.ui.computeDateHeaderEpoch
 import com.ranjan.somiq.chat.ui.conversation.ConversationContract.Intent
 import com.ranjan.somiq.chat.ui.conversation.ConversationContract.UiState
+import com.ranjan.somiq.chat.ui.formatConversationSubtitleUiText
+import com.ranjan.somiq.chat.ui.groupSenderName
+import com.ranjan.somiq.chat.ui.isSameMessageCluster
+import com.ranjan.somiq.chat.ui.latestSentMessageIdBy
 import com.ranjan.somiq.core.presentation.component.AppAsyncImage
 import com.ranjan.somiq.core.presentation.component.normalizeMediaUrl
 import com.ranjan.somiq.core.presentation.error.asString
+import com.ranjan.somiq.core.presentation.model.asString
 import com.ranjan.somiq.core.resources.Res
 import com.ranjan.somiq.core.resources.action_back
 import com.ranjan.somiq.core.resources.chat_attach_media
@@ -180,14 +189,11 @@ import com.ranjan.somiq.core.resources.chat_you_label
 import com.ranjan.somiq.core.resources.chats
 import com.ranjan.somiq.core.util.formatLocalDayLabel
 import com.ranjan.somiq.core.util.formatLocalTime
-import com.ranjan.somiq.core.util.localDayKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
-
-private val QUICK_REACTIONS = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 
 @Suppress("DEPRECATION")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -196,6 +202,10 @@ fun ConversationScreen(
     uiState: UiState,
     onIntent: (Intent) -> Unit,
     scrollToIndexEvents: Flow<Int> = emptyFlow(),
+    showBackButton: Boolean = true,
+    enableSecondaryClickMenu: Boolean = false,
+    onLongPressHaptic: (() -> Unit)? = null,
+    listOverlay: (@Composable BoxScope.(LazyListState) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val conv = uiState.conversation
@@ -207,23 +217,14 @@ fun ConversationScreen(
     val headerAvatarUrl = conv?.displayAvatarUrl(uiState.currentUserId)
     val isGroup = conv?.type == ConversationType.GROUP
 
-    val subtitle = when {
-        uiState.isTyping -> {
-            if (isGroup && uiState.typingUserNames.isNotEmpty()) {
-                stringResource(Res.string.chat_someone_typing, uiState.typingUserNames.first())
-            } else {
-                stringResource(Res.string.chat_typing)
-            }
-        }
-        uiState.connectionState == SocketConnectionState.RECONNECTING ->
-            stringResource(Res.string.chat_reconnecting)
-        uiState.isLoading || uiState.connectionState == SocketConnectionState.CONNECTING ->
-            stringResource(Res.string.chat_connecting)
-        isGroup ->
-            stringResource(Res.string.chat_group_members_count, conv.participantIds.size)
-        else ->
-            conv?.otherParticipant(uiState.currentUserId)?.username?.let { "@$it" }.orEmpty()
-    }
+    val subtitle = formatConversationSubtitleUiText(
+        conversation = conv,
+        currentUserId = uiState.currentUserId,
+        isTyping = uiState.isTyping,
+        typingUserNames = uiState.typingUserNames,
+        connectionState = uiState.connectionState,
+        isLoading = uiState.isLoading,
+    )?.asString().orEmpty()
 
     val coroutineScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -257,12 +258,26 @@ fun ConversationScreen(
         modifier = modifier
             .fillMaxSize()
             .onPreviewKeyEvent { event ->
-                if (selectedMessage != null &&
-                    event.type == KeyEventType.KeyDown &&
-                    event.key == Key.Escape
-                ) {
-                    onIntent(Intent.DismissMessageActions)
-                    true
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                    when {
+                        uiState.previewImageUrl != null -> {
+                            onIntent(Intent.CloseImagePreview)
+                            true
+                        }
+                        selectedMessage != null -> {
+                            onIntent(Intent.DismissMessageActions)
+                            true
+                        }
+                        uiState.editingMessage != null -> {
+                            onIntent(Intent.CancelEdit)
+                            true
+                        }
+                        uiState.replyingTo != null -> {
+                            onIntent(Intent.CancelReply)
+                            true
+                        }
+                        else -> false
+                    }
                 } else {
                     false
                 }
@@ -334,11 +349,13 @@ fun ConversationScreen(
                 } else {
                     TopAppBar(
                         navigationIcon = {
-                            IconButton(onClick = { onIntent(Intent.NavigateBack) }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = stringResource(Res.string.action_back),
-                                )
+                            if (showBackButton) {
+                                IconButton(onClick = { onIntent(Intent.NavigateBack) }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = stringResource(Res.string.action_back),
+                                    )
+                                }
                             }
                         },
                         title = {
@@ -472,113 +489,113 @@ fun ConversationScreen(
                                     }
                                 }
 
-                                val latestSentByMeId = uiState.messages.firstOrNull {
-                                    it.senderId == uiState.currentUserId && it.status == MessageStatus.SENT
-                                }?.id
-                                val participants = conv?.participants.orEmpty()
+                                val latestSentByMeId = uiState.messages.latestSentMessageIdBy(uiState.currentUserId)
                                 val todayLabel = stringResource(Res.string.chat_today)
                                 val yesterdayLabel = stringResource(Res.string.chat_yesterday)
 
-                                LazyColumn(
-                                    state = listState,
-                                    modifier = Modifier.fillMaxSize().testTag("conversation_message_list"),
-                                    reverseLayout = true,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                                ) {
-                                    itemsIndexed(
-                                        items = uiState.messages,
-                                        key = { _, msg -> msg.id },
-                                    ) { index, message ->
-                                        if (index >= uiState.messages.lastIndex - 3 && uiState.canLoadMore) {
-                                            LaunchedEffect(message.id, uiState.nextCursor) {
-                                                onIntent(Intent.LoadMore)
-                                            }
-                                        }
-
-                                        val olderMessage = uiState.messages.getOrNull(index + 1)
-                                        val msgDay = localDayKey(message.createdAtMillis)
-                                        val olderDay = olderMessage?.let { localDayKey(it.createdAtMillis) }
-                                        val showDateHeader = msgDay > 0L && msgDay != olderDay
-
-                                        val sameClusterAsOlder = olderMessage != null &&
-                                            !showDateHeader &&
-                                            olderMessage.senderId == message.senderId &&
-                                            (message.createdAtMillis - olderMessage.createdAtMillis) in 0L..300_000L
-
-                                        val isFromMe = message.senderId == uiState.currentUserId
-                                        val senderName = if (isGroup && !isFromMe && !sameClusterAsOlder) {
-                                            participants.firstOrNull { it.id == message.senderId }?.name
-                                        } else {
-                                            null
-                                        }
-                                        val isSeen = isFromMe &&
-                                            message.id == latestSentByMeId &&
-                                            uiState.lastReadMessageIdByOthers == message.id
-
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(top = if (sameClusterAsOlder) 2.dp else 8.dp),
-                                        ) {
-                                            if (showDateHeader) {
-                                                DateDividerChip(
-                                                    label = formatLocalDayLabel(
-                                                        epochMillis = message.createdAtMillis,
-                                                        todayLabel = todayLabel,
-                                                        yesterdayLabel = yesterdayLabel,
-                                                    )
-                                                )
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    LazyColumn(
+                                        state = listState,
+                                        modifier = Modifier.fillMaxSize().testTag("conversation_message_list"),
+                                        reverseLayout = true,
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                                    ) {
+                                        itemsIndexed(
+                                            items = uiState.messages,
+                                            key = { _, msg -> msg.id },
+                                        ) { index, message ->
+                                            if (index >= uiState.messages.lastIndex - 3 && uiState.canLoadMore) {
+                                                LaunchedEffect(message.id, uiState.nextCursor) {
+                                                    onIntent(Intent.LoadMore)
+                                                }
                                             }
 
-                                            MessageBubbleRow(
+                                            val olderMessage = uiState.messages.getOrNull(index + 1)
+                                            val dateHeaderEpoch = computeDateHeaderEpoch(message, olderMessage)
+                                            val sameClusterAsOlder = isSameMessageCluster(
+                                                message = message,
+                                                olderMessage = olderMessage,
+                                                hasDateHeader = dateHeaderEpoch != null,
+                                            )
+
+                                            val isFromMe = message.senderId == uiState.currentUserId
+                                            val senderName = conv.groupSenderName(
                                                 message = message,
                                                 isFromMe = isFromMe,
-                                                currentUserId = uiState.currentUserId,
-                                                senderName = senderName,
-                                                isSeen = isSeen,
-                                                isHighlighted = uiState.highlightedMessageId == message.id ||
-                                                    selectedMessage?.id == message.id,
-                                                onImageClick = { url -> onIntent(Intent.OpenImagePreview(url)) },
-                                                onVideoClick = { url ->
-                                                    normalizeMediaUrl(url)?.let { resolved ->
-                                                        runCatching { uriHandler.openUri(resolved) }
-                                                    }
-                                                },
-                                                onRetryClick = {
-                                                    val clientId = message.clientMessageId ?: message.id
-                                                    onIntent(Intent.RetryMessage(clientId))
-                                                },
-                                                onCancelUpload = {
-                                                    val clientId = message.clientMessageId ?: message.id
-                                                    onIntent(Intent.CancelMediaUpload(clientId))
-                                                },
-                                                onOpenActions = { bounds ->
-                                                    selectedAnchorRect = bounds
-                                                    onIntent(Intent.OpenMessageActions(message))
-                                                },
-                                                onSwipeToReply = { onIntent(Intent.StartReply(message)) },
-                                                onToggleReaction = { emoji ->
-                                                    onIntent(Intent.ToggleReaction(message.id, emoji))
-                                                },
-                                                onReplyQuoteClick = { targetId ->
-                                                    onIntent(Intent.JumpToMessage(targetId))
-                                                },
+                                                sameClusterAsOlder = sameClusterAsOlder,
                                             )
-                                        }
-                                    }
+                                            val isSeen = isFromMe &&
+                                                message.id == latestSentByMeId &&
+                                                uiState.lastReadMessageIdByOthers == message.id
 
-                                    if (uiState.isLoadingMore) {
-                                        item(key = "loading_older") {
-                                            Box(
+                                            Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(vertical = 8.dp),
-                                                contentAlignment = Alignment.Center,
+                                                    .padding(top = if (sameClusterAsOlder) 2.dp else 8.dp),
                                             ) {
-                                                CircularProgressIndicator(modifier = Modifier.size(22.dp))
+                                                if (dateHeaderEpoch != null) {
+                                                    DateDividerChip(
+                                                        label = formatLocalDayLabel(
+                                                            epochMillis = dateHeaderEpoch,
+                                                            todayLabel = todayLabel,
+                                                            yesterdayLabel = yesterdayLabel,
+                                                        )
+                                                    )
+                                                }
+
+                                                MessageBubbleRow(
+                                                    message = message,
+                                                    isFromMe = isFromMe,
+                                                    currentUserId = uiState.currentUserId,
+                                                    senderName = senderName,
+                                                    isSeen = isSeen,
+                                                    isHighlighted = uiState.highlightedMessageId == message.id ||
+                                                        selectedMessage?.id == message.id,
+                                                    enableSecondaryClickMenu = enableSecondaryClickMenu,
+                                                    onLongPressHaptic = onLongPressHaptic,
+                                                    onImageClick = { url -> onIntent(Intent.OpenImagePreview(url)) },
+                                                    onVideoClick = { url ->
+                                                        normalizeMediaUrl(url)?.let { resolved ->
+                                                            runCatching { uriHandler.openUri(resolved) }
+                                                        }
+                                                    },
+                                                    onRetryClick = {
+                                                        val clientId = message.clientMessageId ?: message.id
+                                                        onIntent(Intent.RetryMessage(clientId))
+                                                    },
+                                                    onCancelUpload = {
+                                                        val clientId = message.clientMessageId ?: message.id
+                                                        onIntent(Intent.CancelMediaUpload(clientId))
+                                                    },
+                                                    onOpenActions = { bounds ->
+                                                        selectedAnchorRect = bounds
+                                                        onIntent(Intent.OpenMessageActions(message))
+                                                    },
+                                                    onSwipeToReply = { onIntent(Intent.StartReply(message)) },
+                                                    onToggleReaction = { emoji ->
+                                                        onIntent(Intent.ToggleReaction(message.id, emoji))
+                                                    },
+                                                    onReplyQuoteClick = { targetId ->
+                                                        onIntent(Intent.JumpToMessage(targetId))
+                                                    },
+                                                )
+                                            }
+                                        }
+
+                                        if (uiState.isLoadingMore) {
+                                            item(key = "loading_older") {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(vertical = 8.dp),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    CircularProgressIndicator(modifier = Modifier.size(22.dp))
+                                                }
                                             }
                                         }
                                     }
+                                    listOverlay?.invoke(this, listState)
                                 }
                             }
                         }
@@ -729,7 +746,7 @@ private fun HoveredReactionOverlay(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                QUICK_REACTIONS.forEach { emoji ->
+                CHAT_QUICK_REACTIONS.forEach { emoji ->
                     val alreadyReacted = message.reactions
                         .firstOrNull { it.emoji == emoji }
                         ?.isReactedBy(currentUserId) == true
@@ -937,6 +954,8 @@ private fun MessageBubbleRow(
     senderName: String?,
     isSeen: Boolean,
     isHighlighted: Boolean,
+    enableSecondaryClickMenu: Boolean,
+    onLongPressHaptic: (() -> Unit)?,
     onImageClick: (String) -> Unit,
     onVideoClick: (String) -> Unit,
     onRetryClick: () -> Unit,
@@ -1045,18 +1064,23 @@ private fun MessageBubbleRow(
                             bubbleBounds = coords.boundsInRoot()
                         }
                     }
-                    .pointerInput(message.id, canInteract) {
-                        if (!canInteract) return@pointerInput
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                                    event.changes.forEach { it.consume() }
-                                    onOpenActions(bubbleBounds)
+                    .then(
+                        if (enableSecondaryClickMenu && canInteract) {
+                            Modifier.pointerInput(message.id) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                                            event.changes.forEach { it.consume() }
+                                            onOpenActions(bubbleBounds)
+                                        }
+                                    }
                                 }
                             }
+                        } else {
+                            Modifier
                         }
-                    }
+                    )
                     .then(
                         when {
                             message.status == MessageStatus.FAILED ->
@@ -1070,7 +1094,10 @@ private fun MessageBubbleRow(
                                             else -> Unit
                                         }
                                     },
-                                    onLongClick = { onOpenActions(bubbleBounds) },
+                                    onLongClick = {
+                                        onLongPressHaptic?.invoke()
+                                        onOpenActions(bubbleBounds)
+                                    },
                                 )
                             else -> Modifier
                         }
@@ -1085,12 +1112,13 @@ private fun MessageBubbleRow(
                         vertical = if (isMediaBubble) 6.dp else 8.dp,
                     ),
                 ) {
-                    if (!message.isDeleted && message.replyTo != null) {
+                    val activeReplyTo = if (!message.isDeleted) message.replyTo else null
+                    if (activeReplyTo != null) {
                         ReplyQuoteInBubble(
-                            replyTo = message.replyTo,
+                            replyTo = activeReplyTo,
                             isFromMe = isFromMe,
                             currentUserId = currentUserId,
-                            onClick = { onReplyQuoteClick(message.replyTo.messageId) },
+                            onClick = { onReplyQuoteClick(activeReplyTo.messageId) },
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                     }

@@ -3,8 +3,18 @@ product: jvm/app
 dependencies:
   - //core
   - //shared
+  - //feature/chat
   - $compose.desktop.currentOs
-  - $compose.preview
+  - $libs.runtime
+  - $libs.foundation
+  - $libs.material3
+  - $libs.ui
+  - $libs.components.resources
+  - $libs.ui.tooling.preview
+  - $libs.material.icons.extended
+  - $libs.androidx.lifecycle.viewmodelCompose
+  - $libs.androidx.lifecycle.runtimeCompose
+  - $libs.koin.compose.viewmodel
   - $libs.kotlinx.coroutinesSwing
   - $libs.logback.classic
   - $libs.ktor.client.cio

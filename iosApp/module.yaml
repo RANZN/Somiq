@@ -3,7 +3,7 @@ product: ios/app
 dependencies:
   - //core
   - //shared
-  - $compose.ui
+  - $libs.ui
 
 settings:
   compose: enabled

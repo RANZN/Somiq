@@ -16,7 +16,11 @@ sealed class UiText {
 @Composable
 fun UiText.asString() = when (this) {
     is UiText.Dynamic -> value
-    is UiText.Resource -> stringResource(resId)
+    is UiText.Resource -> if (args.isEmpty()) {
+        stringResource(resId)
+    } else {
+        stringResource(resId, *args.toTypedArray())
+    }
 }
 
 suspend fun UiText.resolve() = when (this) {

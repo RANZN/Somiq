@@ -3,20 +3,20 @@ product:
   platforms: [ jvm, android, iosArm64, iosSimulatorArm64 ]
 
 dependencies:
-  - //core
+  - //core : exported
   - //feature/auth
   - //feature/feed
   - //feature/profile
-  - //feature/chat
+  - //feature/chat : exported
   - //feature/media
   - //feature/media-editor
   - //feature/content-creation
-  - $compose.runtime
-  - $compose.foundation
-  - $compose.material3
-  - $compose.ui
-  - $compose.components.resources
-  - $compose.preview
+  - $libs.runtime
+  - $libs.foundation
+  - $libs.material3
+  - $libs.ui
+  - $libs.components.resources
+  - $libs.ui.tooling.preview
   - $compose.hotReload.runtimeApi
   - $libs.androidx.lifecycle.viewmodel.navigation3
   - $libs.material.icons.extended
@@ -34,7 +34,7 @@ dependencies:
   - $libs.kotlinx.immutable.collections
 
 dependencies@android:
-  - $compose.uiTooling
+  - $libs.ui.tooling
   - $libs.koin.android
   - $libs.ktor.client.okhttp
 

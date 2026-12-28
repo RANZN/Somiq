@@ -1,4 +1,4 @@
-package com.ranjan.somiq.chat.ui.voicecall
+package com.ranjan.somiq.chat.voicecall
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

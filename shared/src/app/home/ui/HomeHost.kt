@@ -24,6 +24,8 @@ fun HomeNavigationHost(
     onNavigateToFollowing: (String) -> Unit,
     onNavigateToConversation: (conversationId: String, otherUserId: String?, title: String?) -> Unit = { _, _, _ -> },
     onNavigateToNewChat: () -> Unit = {},
+    onStartVoiceCall: (userId: String, userName: String) -> Unit = { _, _ -> },
+    onStartVideoCall: (userId: String, userName: String) -> Unit = { _, _ -> },
     onNavigateToNotifications: () -> Unit = {},
     onNavigateToCreatePost: () -> Unit = {},
     onNavigateToEditPost: (String) -> Unit = {},
@@ -60,6 +62,8 @@ fun HomeNavigationHost(
     HomeScreen(
         state = state,
         action = viewModel::handleIntent,
+        onStartVoiceCall = onStartVoiceCall,
+        onStartVideoCall = onStartVideoCall,
         modifier = modifier,
     )
 }

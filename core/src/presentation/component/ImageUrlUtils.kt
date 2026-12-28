@@ -22,3 +22,8 @@ internal fun normalizeImageUrl(
         "$base/${trimmed.trimStart('/')}"
     }
 }
+
+fun normalizeMediaUrl(
+    rawUrl: String?,
+    baseUrl: String = BASE_URL,
+): String? = normalizeImageUrl(rawUrl = rawUrl, baseUrl = baseUrl)

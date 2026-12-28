@@ -85,8 +85,8 @@ fun HomeScreen(
                         onConfigureUi = {
                             uiConfigs[HomeTab.ChatLists] = it
                         },
-                        onNavigateToConversation = {
-                            action(Intent.NavigateToConversation(it))
+                        onNavigateToConversation = { conversationId, otherUserId, title ->
+                            action(Intent.NavigateToConversation(conversationId, otherUserId, title))
                         },
                         onNewChat = { action(Intent.NewChat) }
                     )

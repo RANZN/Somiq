@@ -5,25 +5,27 @@ import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.okhttp.OkHttp
 import okhttp3.OkHttpClient
-import org.koin.mp.KoinPlatform.getKoin
 
+class AndroidHttpClientEngineFactory(
+    private val chuckerInterceptor: ChuckerInterceptor? = null,
+) : HttpClientEngineFactory {
 
-actual fun createHttpClient(shared: HttpClientConfig<*>.() -> Unit): HttpClient {
-
-    val chuckerInterceptor = getKoin().get<ChuckerInterceptor>()
-
-    return HttpClient(OkHttp) {
-        engine {
-            preconfigured = OkHttpClient.Builder()
-                .addInterceptor(chuckerInterceptor)
-                .build()
+    override fun createApiClient(shared: HttpClientConfig<*>.() -> Unit): HttpClient =
+        HttpClient(OkHttp) {
+            if (chuckerInterceptor != null) {
+                engine {
+                    preconfigured = OkHttpClient.Builder()
+                        .addInterceptor(chuckerInterceptor)
+                        .build()
+                }
+            }
+            shared()
         }
-        shared()
-    }
+
+    override fun createRawClient(shared: HttpClientConfig<*>.() -> Unit): HttpClient =
+        HttpClient(OkHttp) {
+            shared()
+        }
 }
 
-actual fun createRawHttpClient(shared: HttpClientConfig<*>.() -> Unit): HttpClient {
-    return HttpClient(OkHttp) {
-        shared()
-    }
-}
+actual fun defaultHttpClientEngineFactory(): HttpClientEngineFactory = AndroidHttpClientEngineFactory()

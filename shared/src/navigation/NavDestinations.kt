@@ -50,7 +50,14 @@ sealed interface AppNavGraph : NavKey {
     data object Collections : AppNavGraph
 
     @Serializable
-    data class Conversation(val userId: String) : AppNavGraph
+    data object NewChat : AppNavGraph
+
+    @Serializable
+    data class Conversation(
+        val conversationId: String? = null,
+        val targetUserId: String? = null,
+        val title: String? = null,
+    ) : AppNavGraph
 
     @Serializable
     data class VoiceCall(val userId: String) : AppNavGraph

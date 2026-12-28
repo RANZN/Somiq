@@ -24,6 +24,7 @@ val authModule = module {
             authHttpClient = get(),
             tokenProvider = get(),
             authStateManager = get(),
+            sessionCleaner = get(),
             deviceIdProvider = get(),
         )
     }

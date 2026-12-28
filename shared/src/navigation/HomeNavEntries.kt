@@ -20,6 +20,7 @@ import androidx.navigation3.runtime.NavKey
 import com.ranjan.somiq.app.home.ui.HomeNavigationHost
 import com.ranjan.somiq.app.postDetail.ui.PostDetailHostScreen
 import com.ranjan.somiq.chat.ui.conversation.ConversationScreenHost
+import com.ranjan.somiq.chat.ui.newchat.NewChatScreenHost
 import com.ranjan.somiq.chat.ui.videocall.VideoCallScreenHost
 import com.ranjan.somiq.chat.ui.voicecall.VoiceCallScreenHost
 import com.ranjan.somiq.collections.CollectionsScreen
@@ -30,6 +31,7 @@ import com.ranjan.somiq.navigation.AppNavGraph.CreatePostScreen
 import com.ranjan.somiq.navigation.AppNavGraph.CreateStoryScreen
 import com.ranjan.somiq.navigation.AppNavGraph.EditPostScreen
 import com.ranjan.somiq.navigation.AppNavGraph.HomeGraph
+import com.ranjan.somiq.navigation.AppNavGraph.NewChat
 import com.ranjan.somiq.navigation.AppNavGraph.Notifications
 import com.ranjan.somiq.navigation.AppNavGraph.PostDetail
 import com.ranjan.somiq.navigation.AppNavGraph.Profile
@@ -56,7 +58,16 @@ fun EntryProviderScope<NavKey>.homeEntries(backStack: NavBackStack<NavKey>) {
             onNavigateToSettings = { },
             onNavigateToFollowers = { },
             onNavigateToFollowing = { },
-            onNavigateToConversation = { userId -> backStack.add(Conversation(userId)) },
+            onNavigateToConversation = { conversationId, otherUserId, title ->
+                backStack.add(
+                    Conversation(
+                        conversationId = conversationId,
+                        targetUserId = otherUserId,
+                        title = title,
+                    )
+                )
+            },
+            onNavigateToNewChat = { backStack.add(NewChat) },
             onNavigateToNotifications = { backStack.add(Notifications) },
             onNavigateToCreatePost = { backStack.add(CreatePostScreen) },
             onNavigateToEditPost = { postId -> backStack.add(EditPostScreen(postId)) },
@@ -103,15 +114,36 @@ fun EntryProviderScope<NavKey>.homeEntries(backStack: NavBackStack<NavKey>) {
             onNavigateToSettings = { },
             onNavigateToFollowers = { },
             onNavigateToFollowing = { },
+            onMessageUser = { uid, name ->
+                backStack.add(Conversation(targetUserId = uid, title = name.ifBlank { null }))
+            },
+        )
+    }
+
+    entry<NewChat> {
+        NewChatScreenHost(
+            onNavigateBack = { backStack.removeLastOrNull() },
+            onNavigateToConversation = { conversationId, otherUserId, title ->
+                backStack.removeLastOrNull()
+                backStack.add(
+                    Conversation(
+                        conversationId = conversationId,
+                        targetUserId = otherUserId,
+                        title = title,
+                    )
+                )
+            },
         )
     }
 
     entry<Conversation> { key: Conversation ->
         ConversationScreenHost(
-            otherUserId = key.userId,
-            otherUserName = "User",
-            onStartVoiceCall = { userId -> backStack.add(VoiceCall(userId)) },
-            onStartVideoCall = { userId -> backStack.add(VideoCall(userId)) },
+            conversationId = key.conversationId,
+            targetUserId = key.targetUserId,
+            initialTitle = key.title,
+            onNavigateBack = { backStack.removeLastOrNull() },
+            onStartVoiceCall = { userId, _ -> backStack.add(VoiceCall(userId)) },
+            onStartVideoCall = { userId, _ -> backStack.add(VideoCall(userId)) },
         )
     }
 
@@ -162,6 +194,7 @@ private fun ProfileScreenWithBack(
     onNavigateToSettings: (String) -> Unit,
     onNavigateToFollowers: (String) -> Unit,
     onNavigateToFollowing: (String) -> Unit,
+    onMessageUser: ((userId: String, name: String) -> Unit)? = null,
 ) {
     Scaffold(
         topBar = {
@@ -193,6 +226,7 @@ private fun ProfileScreenWithBack(
                 onNavigateToFollowers = onNavigateToFollowers,
                 onNavigateToFollowing = onNavigateToFollowing,
                 onNavigateToPost = onNavigateToPost,
+                onMessageUser = onMessageUser,
             )
         }
     }

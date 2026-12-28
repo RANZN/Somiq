@@ -42,12 +42,7 @@ suspend inline fun <T> safeApiCall(
                 Result.failure(e)
             }
         } else {
-            val error = when (response.status) {
-                HttpStatusCode.Unauthorized -> ApiException.Unauthorized()
-                HttpStatusCode.NotFound -> ApiException.NotFound()
-                else -> ApiException.ServerError(response.status.value)
-            }
-            Result.failure(error)
+            Result.failure(response.status.toApiException())
         }
     } catch (e: NetworkException.NoNetwork) {
         Result.failure(e)
@@ -59,6 +54,12 @@ suspend inline fun <T> safeApiCall(
         if (e is CancellationException) throw e
         Result.failure(e)
     }
+}
+
+fun HttpStatusCode.toApiException(): ApiException = when (this) {
+    HttpStatusCode.Unauthorized -> ApiException.Unauthorized()
+    HttpStatusCode.NotFound -> ApiException.NotFound()
+    else -> ApiException.ServerError(value)
 }
 
 /**

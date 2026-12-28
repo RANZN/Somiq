@@ -22,7 +22,8 @@ fun HomeNavigationHost(
     onNavigateToSettings: (String) -> Unit,
     onNavigateToFollowers: (String) -> Unit,
     onNavigateToFollowing: (String) -> Unit,
-    onNavigateToConversation: (String) -> Unit = {},
+    onNavigateToConversation: (conversationId: String, otherUserId: String?, title: String?) -> Unit = { _, _, _ -> },
+    onNavigateToNewChat: () -> Unit = {},
     onNavigateToNotifications: () -> Unit = {},
     onNavigateToCreatePost: () -> Unit = {},
     onNavigateToEditPost: (String) -> Unit = {},
@@ -44,12 +45,16 @@ fun HomeNavigationHost(
             is HomeContract.Effect.NavigateToSettings -> onNavigateToSettings(effect.userId)
             is HomeContract.Effect.NavigateToFollowers -> onNavigateToFollowers(effect.userId)
             is HomeContract.Effect.NavigateToFollowing -> onNavigateToFollowing(effect.userId)
-            is HomeContract.Effect.NavigateToConversation -> onNavigateToConversation(effect.userId)
+            is HomeContract.Effect.NavigateToConversation -> onNavigateToConversation(
+                effect.conversationId,
+                effect.otherUserId,
+                effect.title,
+            )
             HomeContract.Effect.NavigateToNotifications -> onNavigateToNotifications()
             HomeContract.Effect.NavigateToCreatePost -> onNavigateToCreatePost()
             is HomeContract.Effect.NavigateToEditPost -> onNavigateToEditPost(effect.postId)
             HomeContract.Effect.NavigateToCreateStory -> onNavigateToCreateStory()
-            HomeContract.Effect.NavigateToNewChat -> {}
+            HomeContract.Effect.NavigateToNewChat -> onNavigateToNewChat()
         }
     }
     HomeScreen(

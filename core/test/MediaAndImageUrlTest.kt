@@ -1,11 +1,17 @@
 package com.ranjan.somiq.core.presentation.component
 
+import com.ranjan.somiq.core.util.buildMediaUploadFileName
 import com.ranjan.somiq.core.util.buildUploadFileName
 import com.ranjan.somiq.core.util.inferImageContentType
 import com.ranjan.somiq.core.util.inferImageExtension
+import com.ranjan.somiq.core.util.inferMediaContentType
+import com.ranjan.somiq.core.util.inferMediaExtension
+import com.ranjan.somiq.core.util.isVideoMedia
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class MediaAndImageUrlTest {
 
@@ -65,5 +71,12 @@ class MediaAndImageUrlTest {
 
         assertEquals("webp", inferImageExtension("file:///tmp/banner.webp", null))
         assertEquals("image/webp", inferImageContentType("banner.webp", null))
+
+        val mp4Bytes = byteArrayOf(0x00, 0x00, 0x00, 0x18, 'f'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte(), 'i'.code.toByte(), 's'.code.toByte(), 'o'.code.toByte(), 'm'.code.toByte())
+        assertTrue(isVideoMedia("content://media/picker/123", mp4Bytes))
+        assertFalse(isVideoMedia("file:///tmp/photo.png", pngBytes))
+        assertEquals("mp4", inferMediaExtension("content://media/picker/123", mp4Bytes))
+        assertEquals("video/mp4", inferMediaContentType("clip.mp4", mp4Bytes))
+        assertEquals("chat_456.mp4", buildMediaUploadFileName("chat", 456L, "content://media/picker/123", mp4Bytes))
     }
 }

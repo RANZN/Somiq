@@ -28,6 +28,7 @@ private fun PolymorphicModuleBuilder<NavKey>.homeNavKeys() {
     subclass(CreateStoryScreen::class, CreateStoryScreen.serializer())
     subclass(StoryView::class, StoryView.serializer())
     subclass(Collections::class, Collections.serializer())
+    subclass(NewChat::class, NewChat.serializer())
     subclass(Conversation::class, Conversation.serializer())
     subclass(VoiceCall::class, VoiceCall.serializer())
     subclass(VideoCall::class, VideoCall.serializer())

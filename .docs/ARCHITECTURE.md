@@ -423,15 +423,69 @@ To add a new screen route:
 
 ---
 
-## 11. New Feature Fast-Start Checklist
+## 11. SOLID Principles, Clean Architecture & Zero-Hardcoded-Text Verification
+
+Every PR and feature change **must** be verified against the following architectural invariants before completion.
+
+### 11.1 Clean Architecture Layering & Dependency Rule
+
+Dependencies must point **inward** toward `domain`:
+
+```text
+ui (*Contract, *ViewModel, *ScreenHost, *Screen) ──► domain (models, repository interfaces, use cases)
+                                                          ▲
+data (DTOs, mappers, local/remote sources, RepositoryImpl)┘
+```
+
+- **Strict Layer Boundaries:**
+  - `ui/` **must never** import `data.*` DTOs, Ktor (`io.ktor.*`), or Room (`androidx.room.*`) types, and **must never** inject `*Repository` or `*DataSource` directly — ViewModels inject domain `*UseCase`s and `:core` interfaces (`AuthStateManager`, `MediaPicker`, `PostUploadService`).
+  - `domain/` **must be** pure Kotlin + Coroutines (no Compose, no Ktor, no Room). Domain models are distinct from `@Serializable` network DTOs and `@Entity` database models, with explicit `mapper/` conversions in `data/`.
+  - `data/` implements `domain/repository/*` interfaces, owns DTOs, Room/local sources (`*LocalDataSource`), WebSocket clients, and `EntityStore` / `safeApiCall`.
+  - **Module Isolation:** `feature/*` modules depend **only** on `//core`, never on another `feature/*` or `//shared`. Cross-feature wiring happens solely in `shared`.
+
+### 11.2 SOLID Principles Verification
+
+| Principle | How Somiq Enforces It | What to Reject in Review |
+|-----------|----------------------|--------------------------|
+| **S — Single Responsibility** | One `UseCase` per business operation, one `ScreenHost` (wiring), one stateless `Screen` (rendering), one `ViewModel` per route, separate `ChatWebSocketClient` / `LocalDataSource` / `RepositoryImpl`. | God ViewModels doing HTTP/JSON/SQL directly, or `Screen` composables running business logic or Koin lookups. |
+| **O — Open/Closed** | Behavior extends via sealed `Intent`, `Effect`, `ScreenError`, `CachePolicy`, and `EntityStore` `PendingMutation` transforms rather than editing shared core branches. | Adding feature-specific `if/when` special cases inside `:core` (`SafeApiCall`, `EntityStore`, `BaseViewModel`). |
+| **L — Liskov Substitution** | Any `Repository`, `*LocalDataSource`, or `WebSocketClient` interface can be substituted with a `Fake*` / `InMemory*` implementation in unit tests without altering caller invariants. | Implementations throwing `NotImplementedError` for interface methods or tightening preconditions on overrides. |
+| **I — Interface Segregation** | Small, feature-scoped interfaces (`ChatRepository`, `ChatLocalDataSource`, `ChatWebSocketClient`, `MediaPicker`, `TokenProvider`). | Bloated shared interfaces forcing unrelated callers/fakes to stub dozens of unused methods. |
+| **D — Dependency Inversion** | ViewModels and UseCases depend on domain abstractions and `:core` interfaces; Koin wires concrete implementations (`RepositoryImpl`, `RoomChatLocalDataSource`, `KtorChatWebSocketClient`) in `di/`. | Injecting concrete `*Impl` classes, `HttpClient`, or `AppDatabase` into `ViewModel`s or `UseCase`s. |
+
+### 11.3 Zero Hardcoded UI Text Rule
+
+- **All user-visible strings** — titles, subtitles, button labels, placeholders, empty/error states, snackbar messages, confirmation labels, and `contentDescription` accessibility labels — **must** live in `core/composeResources/values/strings.xml`.
+- Resolve strings via `stringResource(Res.string.*)` in `@Composable` functions and `UiText.Resource(Res.string.*)` in `*Contract` / `*ViewModel`.
+- **Verification check:** Run the check below on any touched feature module and verify zero user-visible literals remain:
+  ```bash
+  grep -rn 'Text("' feature/<name>/src/ shared/src/
+  grep -rn 'contentDescription = "' feature/<name>/src/ shared/src/
+  ```
+- **Test tags (`Modifier.testTag`)**: Keep stable, non-localized `testTag` identifiers on primary interactive controls (`chat_list`, `chat_new_fab`, `new_chat_search_input`, `conversation_message_list`, `conversation_input`, `conversation_send_button`) so Android Macrobenchmark / UI Automator and iOS XCTest can target UI reliably.
+
+---
+
+## 12. Performance Benchmarks (Android, Desktop JVM & iOS)
+
+Every non-trivial feature (especially lists, local Room queries, search, pagination, media/image loading, and animations) must stay within latency, frame-pacing, and memory budgets defined in **[PERFORMANCE_BENCHMARKS.md](./PERFORMANCE_BENCHMARKS.md)**.
+
+- **Android:** 12-test Macrobenchmark suite (referenced from *Benchmark Your Android App: 12 Tests Every Developer Should Run*) covering Cold/Warm/Hot Startup, Scrolling, Navigation, Search UI, Search Filtering, Database Queries, Image Loading, Animations, Memory, Pagination, and Background/Foreground transitions (`benchmarks/android/`).
+- **Desktop (JVM):** Automated JUnit benchmark suite (`shared/test@jvm/ChatPerformanceBenchmarkTest.kt` + `benchmarks/desktop/run_desktop_benchmarks.sh`) measuring DI + Room init, bulk Room queries/pagination, search filtering, JSON/WebSocket throughput, and heap usage.
+- **iOS:** `XCTest` + `XCTMetric` suite (`benchmarks/ios/SomiqPerformanceTests.swift`) measuring launch, scroll deceleration, memory, CPU, and clock metrics.
+
+---
+
+## 13. New Feature Fast-Start & Review Checklist
 
 - [ ] Add `feature/<name>/module.yaml` (if creating a new module) and add `- //feature/<name>` to `shared/module.yaml`.
-- [ ] Define DTOs, repository interface/impl (`safeApiCall`), and use cases.
+- [ ] Define DTOs, repository interface/impl (`safeApiCall`), optional `*LocalDataSource`, and single-purpose use cases.
 - [ ] Create `<Feature>Contract.kt` (`ScreenError`, `UiState`, `Intent`, `Effect`).
-- [ ] Create `<Feature>ViewModel.kt` extending `BaseViewModel<Intent, Effect>` with `val uiState: StateFlow<UiState> field = MutableStateFlow(UiState())`.
+- [ ] Create `<Feature>ViewModel.kt` extending `BaseViewModel<Intent, Effect>` with `val uiState: StateFlow<UiState> field = MutableStateFlow(UiState())` — inject only UseCases and `:core` interfaces (never `*Repository` or `HttpClient`).
 - [ ] Create `<Feature>ScreenHost.kt` (`koinViewModel`, `collectAsStateWithLifecycle()`, `viewModel.collectEffects { ... }`, optional `ScreenUiConfig`).
-- [ ] Create stateless `<Feature>Screen.kt` + `@Preview`.
-- [ ] Place all user-visible strings in `core/composeResources/values/strings.xml` (`stringResource(Res.string.*)` / `UiText.Resource(Res.string.*)`), with no hardcoded UI strings.
+- [ ] Create stateless `<Feature>Screen.kt` + `@Preview` with `Modifier.testTag` on primary controls.
+- [ ] **Zero hardcoded text check:** Place all user-visible strings & content descriptions in `core/composeResources/values/strings.xml` (`stringResource(Res.string.*)` / `UiText.Resource(Res.string.*)`).
+- [ ] **SOLID & Clean Architecture check:** Verify `ui` has no `data`/Ktor/Room imports, `domain` has no framework dependencies, and dependencies are inverted through interfaces.
 - [ ] Register DI bindings in `<Feature>Module.kt` and add to `sharedModules` in `DiModules.kt`.
 - [ ] Add `@Serializable` `NavKey` in `NavDestinations.kt`, serializer in `RememberNavBackStack.kt`, and `entry<...>` in `HomeNavEntries.kt` / `AuthNavEntries.kt`.
-- [ ] Add unit tests in `feature/<name>/test@jvm/` (for ViewModels) or `test/` (for pure Kotlin reducers/caches) and verify with `./kotlin test -m <name> -p jvm` and `./kotlin build -m <name>`.
+- [ ] Add unit tests in `feature/<name>/test@jvm/` or `test/`, verify `./kotlin test -m <name> -p jvm` and `./kotlin build -m <name>`, and run the performance benchmarks in [PERFORMANCE_BENCHMARKS.md](./PERFORMANCE_BENCHMARKS.md).

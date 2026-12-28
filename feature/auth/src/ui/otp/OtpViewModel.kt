@@ -6,8 +6,7 @@ import com.ranjan.somiq.auth.domain.usecase.VerifyOtpUseCase
 import com.ranjan.somiq.auth.ui.otp.OtpContract.Effect
 import com.ranjan.somiq.auth.ui.otp.OtpContract.Intent
 import com.ranjan.somiq.auth.ui.otp.OtpContract.UiState
-import com.ranjan.somiq.core.data.local.AuthStateManager
-import com.ranjan.somiq.core.data.network.TokenProvider
+import com.ranjan.somiq.core.data.network.SessionCleaner
 import com.ranjan.somiq.core.presentation.model.UiText
 import com.ranjan.somiq.core.presentation.viewmodel.BaseViewModel
 import com.ranjan.somiq.core.resources.Res
@@ -21,8 +20,7 @@ import kotlinx.coroutines.launch
 class OtpViewModel(
     private val phone: String,
     private val verifyOtpUseCase: VerifyOtpUseCase,
-    private val tokenProvider: TokenProvider,
-    private val authStateManager: AuthStateManager,
+    private val sessionCleaner: SessionCleaner,
 ) : BaseViewModel<Intent, Effect>() {
 
     private val _uiState = MutableStateFlow(UiState(phoneDisplay = phone))
@@ -98,8 +96,7 @@ class OtpViewModel(
         return false
     }
     private suspend fun clearSessionAndNavigateBack() {
-        tokenProvider.clearToken()
-        authStateManager.clearUserId()
+        sessionCleaner.clear()
         _uiState.update {it.copy(isLoading = false, failedAttempts = 0, error = null) }
         emitEffect(Effect.NavigateBackToPhone)
         showSnackbar(UiText.Resource(Res.string.otp_too_many_failed_attempts))

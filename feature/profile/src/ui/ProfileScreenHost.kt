@@ -30,6 +30,7 @@ fun ProfileScreenHost(
     onNavigateToFollowers: (String) -> Unit = {},
     onNavigateToFollowing: (String) -> Unit = {},
     onNavigateToPost: (String) -> Unit = {},
+    onMessageUser: ((userId: String, name: String) -> Unit)? = null,
     navigateToSettings: () -> Unit = {},
 ) {
     val viewModel: ProfileViewModel = koinViewModel()
@@ -73,6 +74,14 @@ fun ProfileScreenHost(
     ProfileScreen(
         uiState = uiState,
         onPostClick = onNavigateToPost,
+        onMessageClick = if (userId != null && onMessageUser != null) {
+            {
+                val profileUser = uiState.profile?.user
+                onMessageUser(profileUser?.id ?: userId, profileUser?.name.orEmpty())
+            }
+        } else {
+            null
+        },
         scrollToTopTrigger = scrollToTopTrigger,
         onIntent = viewModel::handleIntent,
     )

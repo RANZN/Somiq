@@ -1,86 +1,224 @@
 package com.ranjan.somiq.chat.ui.chatlist
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.ranjan.somiq.chat.data.model.Conversation
+import com.ranjan.somiq.chat.domain.model.ChatConversation
+import com.ranjan.somiq.chat.domain.model.ChatMessage
+import com.ranjan.somiq.chat.domain.model.ChatParticipant
+import com.ranjan.somiq.chat.domain.model.ConversationType
+import com.ranjan.somiq.chat.domain.model.MessageType
+import com.ranjan.somiq.chat.domain.model.SocketConnectionState
 import com.ranjan.somiq.chat.ui.chatlist.ChatListContract.Intent
 import com.ranjan.somiq.chat.ui.chatlist.ChatListContract.UiState
+import com.ranjan.somiq.chat.ui.components.ChatAvatar
 import com.ranjan.somiq.core.presentation.error.asString
+import com.ranjan.somiq.core.resources.Res
+import com.ranjan.somiq.core.resources.chat_connecting
+import com.ranjan.somiq.core.resources.chat_group_default_title
+import com.ranjan.somiq.core.resources.chat_media_audio
+import com.ranjan.somiq.core.resources.chat_media_file
+import com.ranjan.somiq.core.resources.chat_media_image
+import com.ranjan.somiq.core.resources.chat_media_video
+import com.ranjan.somiq.core.resources.chat_message_deleted
+import com.ranjan.somiq.core.resources.chat_no_conversations
+import com.ranjan.somiq.core.resources.chat_no_conversations_subtitle
+import com.ranjan.somiq.core.resources.chat_reconnecting
+import com.ranjan.somiq.core.resources.chat_start_conversation
+import com.ranjan.somiq.core.resources.chat_tap_to_retry
+import com.ranjan.somiq.core.resources.chat_typing
+import com.ranjan.somiq.core.resources.chat_you_prefix
+import com.ranjan.somiq.core.util.formatLocalShortDate
+import com.ranjan.somiq.core.util.formatLocalTime
+import com.ranjan.somiq.core.util.currentTimeMillis
+import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatListScreen(
     uiState: UiState,
     onIntent: (Intent) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Box(
         modifier = modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        when {
-            uiState.isLoading && uiState.conversations.isEmpty() -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            }
-
-            uiState.hasError && uiState.conversations.isEmpty() -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(uiState.error!!.asString(), color = MaterialTheme.colorScheme.error)
-                        Text(
-                            "Tap to retry",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.clickable { onIntent(Intent.Retry) })
-                    }
-                }
-            }
-
-            uiState.isEmpty -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
-                        Text("No conversations yet", style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
-
-            else -> {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 720.dp),
+        ) {
+            if (uiState.connectionState == SocketConnectionState.RECONNECTING ||
+                uiState.connectionState == SocketConnectionState.CONNECTING
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    items(uiState.conversations, key = { it.otherUserId }) { conversation ->
-                        ConversationItem(
-                            conversation = conversation,
-                            onClick = { onIntent(Intent.OnConversationClick(conversation.otherUserId)) }
-                        )
+                    Text(
+                        text = if (uiState.connectionState == SocketConnectionState.RECONNECTING) {
+                            stringResource(Res.string.chat_reconnecting)
+                        } else {
+                            stringResource(Res.string.chat_connecting)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
+                }
+            }
+
+            when {
+                uiState.showLoading -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+
+                uiState.showError -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .padding(24.dp)
+                                .clickable { onIntent(Intent.Retry) },
+                        ) {
+                            Text(
+                                text = uiState.error?.asString().orEmpty(),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = stringResource(Res.string.chat_tap_to_retry),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+
+                uiState.isEmpty -> {
+                    PullToRefreshBox(
+                        isRefreshing = uiState.refreshing,
+                        onRefresh = { onIntent(Intent.Refresh) },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(24.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Chat,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(48.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = stringResource(Res.string.chat_no_conversations),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = stringResource(Res.string.chat_no_conversations_subtitle),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Button(onClick = { onIntent(Intent.OnNewChatClick) }) {
+                                    Text(stringResource(Res.string.chat_start_conversation))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                else -> {
+                    PullToRefreshBox(
+                        isRefreshing = uiState.refreshing,
+                        onRefresh = { onIntent(Intent.Refresh) },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize().testTag("chat_list"),
+                            contentPadding = PaddingValues(bottom = 88.dp),
+                        ) {
+                            itemsIndexed(
+                                items = uiState.conversations,
+                                key = { _, item -> item.id },
+                            ) { index, conversation ->
+                                if (index >= uiState.conversations.lastIndex - 3 && uiState.canLoadMore) {
+                                    LaunchedEffect(conversation.id, uiState.nextCursor) {
+                                        onIntent(Intent.LoadMore)
+                                    }
+                                }
+
+                                ConversationItem(
+                                    conversation = conversation,
+                                    currentUserId = uiState.currentUserId,
+                                    isTyping = conversation.id in uiState.typingConversations,
+                                    onClick = { onIntent(Intent.OnConversationClick(conversation)) },
+                                )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 76.dp, end = 16.dp),
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                )
+                            }
+
+                            if (uiState.isLoadingMore) {
+                                item(key = "loading_more") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -90,27 +228,162 @@ fun ChatListScreen(
 
 @Composable
 private fun ConversationItem(
-    conversation: Conversation,
+    conversation: ChatConversation,
+    currentUserId: String?,
+    isTyping: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
-    ListItem(
-        headlineContent = {
-            Text(
-                conversation.otherUserName,
-                style = MaterialTheme.typography.titleMedium
-            )
-        },
-        supportingContent = {
-            Text(
-                conversation.lastMessage ?: "",
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1
-            )
-        },
+    val fallbackGroupTitle = stringResource(Res.string.chat_group_default_title)
+    val title = conversation.displayTitle(
+        currentUserId = currentUserId,
+        fallbackGroupTitle = fallbackGroupTitle,
+    )
+    val avatarUrl = conversation.displayAvatarUrl(currentUserId)
+    val lastMsg = conversation.lastMessage
+    val rawPreview = when {
+        lastMsg == null -> ""
+        lastMsg.isDeleted -> stringResource(Res.string.chat_message_deleted)
+        lastMsg.type == MessageType.IMAGE -> stringResource(Res.string.chat_media_image)
+        lastMsg.type == MessageType.VIDEO -> stringResource(Res.string.chat_media_video)
+        lastMsg.type == MessageType.AUDIO -> stringResource(Res.string.chat_media_audio)
+        lastMsg.type == MessageType.FILE -> stringResource(Res.string.chat_media_file)
+        else -> lastMsg.content
+    }
+    val preview = when {
+        isTyping -> stringResource(Res.string.chat_typing)
+        lastMsg != null && !lastMsg.isDeleted && lastMsg.senderId == currentUserId && rawPreview.isNotBlank() ->
+            stringResource(Res.string.chat_you_prefix, rawPreview)
+        else -> rawPreview
+    }
+    val timeLabel = formatConversationTimestamp(
+        epochMillis = lastMsg?.createdAtMillis?.takeIf { it > 0L } ?: conversation.updatedAtMillis,
+    )
+    val hasUnread = conversation.unreadCount > 0
+
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ChatAvatar(
+            imageUrl = avatarUrl,
+            displayName = title,
+            isGroup = conversation.type == ConversationType.GROUP,
+            size = 50.dp,
+        )
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (hasUnread) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
+                if (timeLabel.isNotBlank()) {
+                    Text(
+                        text = timeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hasUnread) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        fontWeight = if (hasUnread) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = preview,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = when {
+                        isTyping -> MaterialTheme.colorScheme.primary
+                        hasUnread -> MaterialTheme.colorScheme.onSurface
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    fontWeight = if (hasUnread || isTyping) FontWeight.Medium else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
+                if (hasUnread) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (conversation.unreadCount > 99) "99+" else conversation.unreadCount.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatConversationTimestamp(epochMillis: Long): String {
+    if (epochMillis <= 0L) return ""
+    val diff = currentTimeMillis() - epochMillis
+    return if (diff in 0 until 86_400_000L) {
+        formatLocalTime(epochMillis)
+    } else {
+        formatLocalShortDate(epochMillis)
+    }
+}
+
+@Preview
+@Composable
+private fun ChatListScreenPreview() {
+    ChatListScreen(
+        uiState = UiState(
+            currentUserId = "me",
+            conversations = listOf(
+                ChatConversation(
+                    id = "conv-1",
+                    type = ConversationType.DIRECT,
+                    createdAt = "2026-12-12T03:00:00Z",
+                    updatedAt = "2026-12-12T03:05:00Z",
+                    updatedAtMillis = 1_765_508_700_000L,
+                    participantIds = listOf("me", "u2"),
+                    participants = listOf(ChatParticipant(id = "u2", name = "Alex Rivera", username = "alex")),
+                    lastMessage = ChatMessage(
+                        id = "m1",
+                        conversationId = "conv-1",
+                        senderId = "u2",
+                        content = "Hey! Ready for the demo?",
+                        type = MessageType.TEXT,
+                        createdAt = "2026-12-12T03:05:00Z",
+                        createdAtMillis = 1_765_508_700_000L,
+                    ),
+                    unreadCount = 2,
+                )
+            ),
+        ),
+        onIntent = {},
     )
 }

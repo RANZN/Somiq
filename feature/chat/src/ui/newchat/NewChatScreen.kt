@@ -39,6 +39,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -179,7 +180,8 @@ fun NewChatScreen(
                     shape = RoundedCornerShape(24.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .testTag("new_chat_search_input"),
                 )
 
                 when {
@@ -247,7 +249,7 @@ fun NewChatScreen(
                     else -> {
                         val selectedIds = uiState.selectedUsers.mapTo(HashSet()) { it.id }
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().testTag("new_chat_user_list"),
                             contentPadding = PaddingValues(vertical = 8.dp),
                         ) {
                             items(

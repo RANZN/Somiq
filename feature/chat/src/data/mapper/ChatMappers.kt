@@ -31,6 +31,7 @@ fun ConversationType.toDto(): ConversationTypeDto = when (this) {
 fun MessageTypeDto.toDomain(): MessageType = when (this) {
     MessageTypeDto.TEXT -> MessageType.TEXT
     MessageTypeDto.IMAGE -> MessageType.IMAGE
+    MessageTypeDto.VIDEO -> MessageType.VIDEO
     MessageTypeDto.FILE -> MessageType.FILE
     MessageTypeDto.AUDIO -> MessageType.AUDIO
 }
@@ -38,6 +39,7 @@ fun MessageTypeDto.toDomain(): MessageType = when (this) {
 fun MessageType.toDto(): MessageTypeDto = when (this) {
     MessageType.TEXT -> MessageTypeDto.TEXT
     MessageType.IMAGE -> MessageTypeDto.IMAGE
+    MessageType.VIDEO -> MessageTypeDto.VIDEO
     MessageType.FILE -> MessageTypeDto.FILE
     MessageType.AUDIO -> MessageTypeDto.AUDIO
 }

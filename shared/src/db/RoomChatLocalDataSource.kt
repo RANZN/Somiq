@@ -97,6 +97,10 @@ class RoomChatLocalDataSource(
         chatDao.replaceOptimisticMessage(clientMessageId, confirmed.toEntity())
     }
 
+    override suspend fun deleteLocalMessage(conversationId: String, messageIdOrClientId: String) {
+        chatDao.deleteByIdOrClientId(id = messageIdOrClientId, clientMessageId = messageIdOrClientId)
+    }
+
     override suspend fun getPendingOutgoingMessages(): List<ChatMessage> =
         chatDao.getPendingOutgoingMessages().map { it.toDomain() }
 

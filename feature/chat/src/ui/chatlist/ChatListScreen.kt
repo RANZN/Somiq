@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -53,6 +54,7 @@ import com.ranjan.somiq.core.resources.chat_group_default_title
 import com.ranjan.somiq.core.resources.chat_media_audio
 import com.ranjan.somiq.core.resources.chat_media_file
 import com.ranjan.somiq.core.resources.chat_media_image
+import com.ranjan.somiq.core.resources.chat_media_video
 import com.ranjan.somiq.core.resources.chat_message_deleted
 import com.ranjan.somiq.core.resources.chat_no_conversations
 import com.ranjan.somiq.core.resources.chat_no_conversations_subtitle
@@ -178,7 +180,7 @@ fun ChatListScreen(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().testTag("chat_list"),
                             contentPadding = PaddingValues(bottom = 88.dp),
                         ) {
                             itemsIndexed(
@@ -243,6 +245,7 @@ private fun ConversationItem(
         lastMsg == null -> ""
         lastMsg.isDeleted -> stringResource(Res.string.chat_message_deleted)
         lastMsg.type == MessageType.IMAGE -> stringResource(Res.string.chat_media_image)
+        lastMsg.type == MessageType.VIDEO -> stringResource(Res.string.chat_media_video)
         lastMsg.type == MessageType.AUDIO -> stringResource(Res.string.chat_media_audio)
         lastMsg.type == MessageType.FILE -> stringResource(Res.string.chat_media_file)
         else -> lastMsg.content

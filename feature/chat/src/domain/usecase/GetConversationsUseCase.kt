@@ -11,6 +11,18 @@ class GetConversationsUseCase(
     val conversations: StateFlow<List<ChatConversation>>
         get() = chatRepository.conversations
 
+    suspend fun getLocalSnapshot(): List<ChatConversation> =
+        chatRepository.getLocalConversations()
+
+    suspend fun getLocal(conversationId: String): ChatConversation? =
+        chatRepository.getLocalConversation(conversationId)
+
+    suspend fun findLocalDirect(targetUserId: String): ChatConversation? =
+        chatRepository.findLocalDirectConversation(targetUserId)
+
+    suspend fun fetchRemote(conversationId: String): Result<ChatConversation> =
+        chatRepository.getConversation(conversationId)
+
     suspend operator fun invoke(
         limit: Int = 20,
         after: String? = null,

@@ -10,6 +10,7 @@ enum class ConversationType {
 enum class MessageType {
     TEXT,
     IMAGE,
+    VIDEO,
     FILE,
     AUDIO,
 }

@@ -14,7 +14,7 @@ class JvmMediaPicker(
     override suspend fun pickMedia(type: MediaType): String? = withContext(Dispatchers.Main) {
         val dialog = FileDialog(parentFrame, "Select Media", FileDialog.LOAD)
         try {
-            dialog.filenameFilter = extensionFilterFor(type)
+            dialog.filenameFilter = extensionFilterFor(extensionsFor(type))
             dialog.isVisible = true
 
             val directory = dialog.directory
@@ -29,11 +29,29 @@ class JvmMediaPicker(
         }
     }
 
-    override suspend fun pickMultipleImages(maxCount: Int): List<String> = withContext(Dispatchers.Main) {
-        val dialog = FileDialog(parentFrame, "Select Images", FileDialog.LOAD)
+    override suspend fun pickMultipleImages(maxCount: Int): List<String> =
+        pickMultipleWithExtensions(
+            title = "Select Images",
+            allowed = IMAGE_EXTENSIONS,
+            maxCount = maxCount,
+        )
+
+    override suspend fun pickMultipleMedia(maxCount: Int): List<String> =
+        pickMultipleWithExtensions(
+            title = "Select Photos or Videos",
+            allowed = IMAGE_EXTENSIONS + VIDEO_EXTENSIONS,
+            maxCount = maxCount,
+        )
+
+    private suspend fun pickMultipleWithExtensions(
+        title: String,
+        allowed: Set<String>,
+        maxCount: Int,
+    ): List<String> = withContext(Dispatchers.Main) {
+        val dialog = FileDialog(parentFrame, title, FileDialog.LOAD)
         try {
-            dialog.isMultipleMode = true
-            dialog.filenameFilter = extensionFilterFor(MediaType.IMAGE)
+            dialog.isMultipleMode = maxCount > 1
+            dialog.filenameFilter = extensionFilterFor(allowed)
             dialog.isVisible = true
 
             val selected = dialog.files
@@ -55,19 +73,19 @@ class JvmMediaPicker(
         }
     }
 
-    private fun extensionFilterFor(type: MediaType): FilenameFilter {
-        val allowed = when (type) {
-            MediaType.IMAGE -> IMAGE_EXTENSIONS
-            MediaType.VIDEO -> VIDEO_EXTENSIONS
-        }
-        return FilenameFilter { _, name ->
+    private fun extensionsFor(type: MediaType): Set<String> = when (type) {
+        MediaType.IMAGE -> IMAGE_EXTENSIONS
+        MediaType.VIDEO -> VIDEO_EXTENSIONS
+    }
+
+    private fun extensionFilterFor(allowed: Set<String>): FilenameFilter =
+        FilenameFilter { _, name ->
             val ext = name.substringAfterLast('.', "").lowercase()
             ext in allowed
         }
-    }
 
     private companion object {
         val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "heic", "heif")
-        val VIDEO_EXTENSIONS = setOf("mp4", "mov", "m4v", "avi", "mkv")
+        val VIDEO_EXTENSIONS = setOf("mp4", "mov", "m4v", "webm", "avi", "mkv")
     }
 }

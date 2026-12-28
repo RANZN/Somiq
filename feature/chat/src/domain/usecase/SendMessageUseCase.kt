@@ -8,6 +8,36 @@ import com.ranjan.somiq.chat.domain.repository.ChatRepository
 class SendMessageUseCase(
     private val chatRepository: ChatRepository,
 ) {
+    suspend fun stageLocalMedia(
+        conversationId: String,
+        localUri: String,
+        type: MessageType,
+        clientMessageId: String,
+        replyTo: ReplyPreview? = null,
+    ): ChatMessage = chatRepository.stageLocalMediaMessage(
+        conversationId = conversationId,
+        localUri = localUri,
+        type = type,
+        clientMessageId = clientMessageId,
+        replyTo = replyTo,
+    )
+
+    suspend fun markFailed(
+        conversationId: String,
+        clientMessageId: String,
+    ) = chatRepository.markLocalMessageFailed(
+        conversationId = conversationId,
+        clientMessageId = clientMessageId,
+    )
+
+    suspend fun cancelLocalMedia(
+        conversationId: String,
+        clientMessageId: String,
+    ) = chatRepository.cancelLocalMessage(
+        conversationId = conversationId,
+        clientMessageId = clientMessageId,
+    )
+
     suspend operator fun invoke(
         conversationId: String,
         content: String,

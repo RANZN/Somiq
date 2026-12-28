@@ -34,7 +34,7 @@ import com.ranjan.somiq.core.data.network.ApiException
 import com.ranjan.somiq.core.data.network.safeApiCall
 import com.ranjan.somiq.core.domain.common.model.PaginationResult
 import com.ranjan.somiq.core.util.currentTimeMillis
-import com.ranjan.somiq.core.util.inferImageContentType
+import com.ranjan.somiq.core.util.inferMediaContentType
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
@@ -82,10 +82,12 @@ class ChatRepositoryImpl(
 
     private val stateMutex = Mutex()
     private val participantMutex = Mutex()
+    private val prefetchMutex = Mutex()
 
     private val participantCache = mutableMapOf<String, ChatParticipant>()
     private val typingExpiryJobs = mutableMapOf<Pair<String, String>, Job>()
     private val pendingReplyByClientId = mutableMapOf<String, ReplyPreview>()
+    private val prefetchedConversationIds = mutableSetOf<String>()
 
     override val conversations: StateFlow<List<ChatConversation>> =
         localDataSource.observeConversations()
@@ -161,6 +163,9 @@ class ChatRepositoryImpl(
     override suspend fun findLocalDirectConversation(targetUserId: String): ChatConversation? =
         localDataSource.findDirectConversationWithUser(targetUserId)
 
+    override suspend fun getLocalConversations(): List<ChatConversation> =
+        localDataSource.getConversationsSnapshot()
+
     override suspend fun getLocalConversation(conversationId: String): ChatConversation? =
         localDataSource.getConversation(conversationId)
 
@@ -187,6 +192,7 @@ class ChatRepositoryImpl(
                 conversations = resolved,
                 replaceFromTopPage = after.isNullOrBlank() || refresh,
             )
+            seedAndPrefetchMessages(resolved, prefetch = after.isNullOrBlank() || refresh)
             PaginationResult(data = resolved, nextCursor = dtoPage.nextCursor)
         },
     )
@@ -284,6 +290,51 @@ class ChatRepositoryImpl(
         },
     )
 
+    override suspend fun stageLocalMediaMessage(
+        conversationId: String,
+        localUri: String,
+        type: MessageType,
+        clientMessageId: String,
+        replyTo: ReplyPreview?,
+    ): ChatMessage = upsertOptimisticMessage(
+        conversationId = conversationId,
+        localDisplayContent = localUri,
+        type = type,
+        clientMessageId = clientMessageId,
+        replyTo = replyTo,
+    )
+
+    override suspend fun markLocalMessageFailed(
+        conversationId: String,
+        clientMessageId: String,
+    ) {
+        val failed = localDataSource.getMessagesSnapshot(conversationId)
+            .firstOrNull { it.id == clientMessageId || it.clientMessageId == clientMessageId }
+            ?.copy(status = MessageStatus.FAILED)
+            ?: return
+        localDataSource.upsertMessage(failed)
+        updateConversationLastMessageIfMatching(conversationId, failed.id, failed)
+    }
+
+    override suspend fun cancelLocalMessage(
+        conversationId: String,
+        clientMessageId: String,
+    ) {
+        stateMutex.withLock { pendingReplyByClientId.remove(clientMessageId) }
+        localDataSource.deleteLocalMessage(conversationId, clientMessageId)
+        val existing = localDataSource.getConversation(conversationId) ?: return
+        if (existing.lastMessage?.id == clientMessageId || existing.lastMessage?.clientMessageId == clientMessageId) {
+            val latestRemaining = localDataSource.getMessagesSnapshot(conversationId).firstOrNull()
+            localDataSource.upsertConversation(
+                existing.copy(
+                    lastMessage = latestRemaining,
+                    updatedAt = latestRemaining?.createdAt?.ifBlank { existing.updatedAt } ?: existing.updatedAt,
+                    updatedAtMillis = latestRemaining?.createdAtMillis ?: existing.updatedAtMillis,
+                )
+            )
+        }
+    }
+
     override suspend fun sendMessage(
         conversationId: String,
         content: String,
@@ -291,25 +342,14 @@ class ChatRepositoryImpl(
         clientMessageId: String,
         replyTo: ReplyPreview?,
     ): Result<ChatMessage> {
-        val currentUserId = authStateManager.getUserId().orEmpty()
-        val nowMs = currentTimeMillis()
-        if (replyTo != null) {
-            stateMutex.withLock { pendingReplyByClientId[clientMessageId] = replyTo }
-        }
-        val optimistic = ChatMessage(
-            id = clientMessageId,
-            clientMessageId = clientMessageId,
+        val optimistic = upsertOptimisticMessage(
             conversationId = conversationId,
-            senderId = currentUserId,
-            content = content,
+            localDisplayContent = content,
             type = type,
-            createdAt = "",
-            createdAtMillis = nowMs,
-            status = MessageStatus.SENDING,
+            clientMessageId = clientMessageId,
             replyTo = replyTo,
+            preserveExistingLocalUri = true,
         )
-        localDataSource.upsertMessage(optimistic)
-        updateConversationLastMessage(conversationId, optimistic, incrementUnread = false)
 
         val sentViaSocket = webSocketClient.send(
             SocketCommand.SendMessage(
@@ -333,6 +373,51 @@ class ChatRepositoryImpl(
             replyTo = replyTo,
         )
     }
+
+    private suspend fun upsertOptimisticMessage(
+        conversationId: String,
+        localDisplayContent: String,
+        type: MessageType,
+        clientMessageId: String,
+        replyTo: ReplyPreview?,
+        preserveExistingLocalUri: Boolean = false,
+    ): ChatMessage {
+        val currentUserId = authStateManager.getUserId().orEmpty()
+        val existing = localDataSource.getMessagesSnapshot(conversationId)
+            .firstOrNull { it.id == clientMessageId || it.clientMessageId == clientMessageId }
+        val resolvedReply = replyTo ?: existing?.replyTo
+        if (resolvedReply != null) {
+            stateMutex.withLock { pendingReplyByClientId[clientMessageId] = resolvedReply }
+        }
+        val effectiveContent = if (
+            preserveExistingLocalUri &&
+            existing != null &&
+            existing.type != MessageType.TEXT &&
+            isLocalMediaUri(existing.content)
+        ) {
+            existing.content
+        } else {
+            localDisplayContent
+        }
+        val optimistic = ChatMessage(
+            id = clientMessageId,
+            clientMessageId = clientMessageId,
+            conversationId = conversationId,
+            senderId = currentUserId,
+            content = effectiveContent,
+            type = type,
+            createdAt = "",
+            createdAtMillis = existing?.createdAtMillis ?: currentTimeMillis(),
+            status = MessageStatus.SENDING,
+            replyTo = resolvedReply,
+        )
+        localDataSource.upsertMessage(optimistic)
+        updateConversationLastMessage(conversationId, optimistic, incrementUnread = false)
+        return optimistic
+    }
+
+    private fun isLocalMediaUri(uri: String): Boolean =
+        uri.startsWith("file:", ignoreCase = true) || uri.startsWith("content:", ignoreCase = true)
 
     override suspend fun retryFailedMessage(
         conversationId: String,
@@ -515,6 +600,9 @@ class ChatRepositoryImpl(
         val pending = localDataSource.getPendingOutgoingMessages()
         pending.forEach { msg ->
             if (msg.status == MessageStatus.FAILED || msg.status == MessageStatus.SENDING) {
+                if (msg.type != MessageType.TEXT && isLocalMediaUri(msg.content)) {
+                    return@forEach
+                }
                 val clientId = msg.clientMessageId ?: msg.id
                 sendMessage(
                     conversationId = msg.conversationId,
@@ -531,7 +619,7 @@ class ChatRepositoryImpl(
         bytes: ByteArray,
         fileName: String,
     ): Result<String> {
-        val contentType = inferImageContentType(fileName, bytes)
+        val contentType = inferMediaContentType(fileName, bytes)
         return safeApiCall(
             apiCall = {
                 httpClient.submitFormWithBinaryData(
@@ -546,7 +634,9 @@ class ChatRepositoryImpl(
                             },
                         )
                     },
-                )
+                ) {
+                    parameter("type", "chat")
+                }
             },
             onSuccess = { response -> response.body<ChatUploadResponseDto>().url },
         )
@@ -824,6 +914,32 @@ class ChatRepositoryImpl(
         localDataSource.upsertParticipants(participants)
     }
 
+    private suspend fun seedAndPrefetchMessages(
+        conversations: List<ChatConversation>,
+        prefetch: Boolean,
+    ) {
+        val toPrefetch = mutableListOf<String>()
+        for (conv in conversations.take(PREFETCH_CONVERSATION_LIMIT)) {
+            val hasCachedMessages = localDataSource.getMessagesSnapshot(conv.id).isNotEmpty()
+            if (!hasCachedMessages) {
+                conv.lastMessage?.let { localDataSource.upsertMessage(it) }
+                if (prefetch) {
+                    val shouldPrefetch = prefetchMutex.withLock { prefetchedConversationIds.add(conv.id) }
+                    if (shouldPrefetch) {
+                        toPrefetch.add(conv.id)
+                    }
+                }
+            }
+        }
+        if (toPrefetch.isNotEmpty()) {
+            appScope.launch {
+                for (convId in toPrefetch) {
+                    getMessages(conversationId = convId, limit = PREFETCH_MESSAGE_LIMIT, after = null, refresh = true)
+                }
+            }
+        }
+    }
+
     private suspend fun clearSessionState() {
         localDataSource.clearAll()
         _typingByConversation.value = emptyMap()
@@ -834,11 +950,16 @@ class ChatRepositoryImpl(
         stateMutex.withLock {
             pendingReplyByClientId.clear()
         }
+        prefetchMutex.withLock {
+            prefetchedConversationIds.clear()
+        }
         typingExpiryJobs.values.forEach { it.cancel() }
         typingExpiryJobs.clear()
     }
 
     private companion object {
         const val TYPING_TTL_MS = 5_000L
+        const val PREFETCH_CONVERSATION_LIMIT = 5
+        const val PREFETCH_MESSAGE_LIMIT = 20
     }
 }

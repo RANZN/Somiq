@@ -15,6 +15,7 @@ enum class ConversationTypeDto {
 enum class MessageTypeDto {
     TEXT,
     IMAGE,
+    VIDEO,
     FILE,
     AUDIO,
 }

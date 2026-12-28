@@ -77,6 +77,7 @@ object ConversationContract {
         data object SendMessage : Intent
         data object AttachImage : Intent
         data class RetryMessage(val clientMessageId: String) : Intent
+        data class CancelMediaUpload(val clientMessageId: String) : Intent
         data class OpenImagePreview(val imageUrl: String) : Intent
         data object CloseImagePreview : Intent
         data class OpenMessageActions(val message: ChatMessage) : Intent

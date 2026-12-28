@@ -114,8 +114,14 @@
     <string name="chat_no_messages_yet">No messages yet. Say hello!</string>
     <string name="chat_load_older_messages">Load older messages</string>
     <string name="chat_media_image">[Photo]</string>
+    <string name="chat_media_video">[Video]</string>
     <string name="chat_media_audio">[Audio]</string>
     <string name="chat_media_file">[File]</string>
+    <string name="chat_attach_media">Attach photos or videos</string>
+    <string name="chat_cancel_upload">Cancel upload</string>
+    <string name="chat_video_attachment_desc">Video attachment</string>
+    <string name="chat_open_video">Tap to open video</string>
+    <string name="error_could_not_read_media">Could not read selected media</string>
     <string name="chat_group_default_title">Group chat</string>
     <string name="chat_group_members_count">%1$d members</string>
     <string name="chat_new_chat_title">New chat</string>
@@ -150,5 +156,13 @@
     <string name="error_failed_to_edit_message">Failed to edit message</string>
     <string name="error_failed_to_delete_message">Failed to delete message</string>
     <string name="error_failed_to_react">Failed to update reaction</string>
+    <string name="chat_you_label">You</string>
+    <string name="chat_selected_count">%1$d selected</string>
+    <string name="chat_call_in_progress">Call in progress…</string>
+    <string name="chat_video_call_in_progress">Video call in progress…</string>
+    <string name="chat_start_call">Start call</string>
+    <string name="chat_end_call">End call</string>
+    <string name="chat_turn_off_camera">Turn off camera</string>
+    <string name="chat_turn_on_camera">Turn on camera</string>
 
 </resources>

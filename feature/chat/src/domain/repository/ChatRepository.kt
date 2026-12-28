@@ -30,6 +30,7 @@ interface ChatRepository {
     suspend fun getCurrentUserId(): String?
 
     suspend fun findLocalDirectConversation(targetUserId: String): ChatConversation?
+    suspend fun getLocalConversations(): List<ChatConversation>
     suspend fun getLocalConversation(conversationId: String): ChatConversation?
     suspend fun getLocalMessages(conversationId: String): List<ChatMessage>
 
@@ -54,6 +55,24 @@ interface ChatRepository {
         after: String? = null,
         refresh: Boolean = false,
     ): Result<PaginationResult<ChatMessage>>
+
+    suspend fun stageLocalMediaMessage(
+        conversationId: String,
+        localUri: String,
+        type: MessageType,
+        clientMessageId: String,
+        replyTo: ReplyPreview? = null,
+    ): ChatMessage
+
+    suspend fun markLocalMessageFailed(
+        conversationId: String,
+        clientMessageId: String,
+    )
+
+    suspend fun cancelLocalMessage(
+        conversationId: String,
+        clientMessageId: String,
+    )
 
     suspend fun sendMessage(
         conversationId: String,

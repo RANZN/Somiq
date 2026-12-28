@@ -5,10 +5,11 @@ import com.ranjan.somiq.chat.domain.model.ChatMessage
 import com.ranjan.somiq.chat.domain.model.MessageStatus
 import com.ranjan.somiq.chat.domain.model.MessageType
 import com.ranjan.somiq.chat.domain.model.ReplyPreview
-import com.ranjan.somiq.chat.domain.repository.ChatRepository
+import com.ranjan.somiq.chat.domain.usecase.ChatRealtimeUseCase
 import com.ranjan.somiq.chat.domain.usecase.CreateConversationUseCase
 import com.ranjan.somiq.chat.domain.usecase.DeleteMessageUseCase
 import com.ranjan.somiq.chat.domain.usecase.EditMessageUseCase
+import com.ranjan.somiq.chat.domain.usecase.GetConversationsUseCase
 import com.ranjan.somiq.chat.domain.usecase.GetMessagesUseCase
 import com.ranjan.somiq.chat.domain.usecase.MarkAsReadUseCase
 import com.ranjan.somiq.chat.domain.usecase.SendMessageUseCase
@@ -18,19 +19,24 @@ import com.ranjan.somiq.chat.ui.conversation.ConversationContract.Effect
 import com.ranjan.somiq.chat.ui.conversation.ConversationContract.Intent
 import com.ranjan.somiq.chat.ui.conversation.ConversationContract.ScreenError
 import com.ranjan.somiq.chat.ui.conversation.ConversationContract.UiState
+import com.ranjan.somiq.core.data.local.AuthStateManager
 import com.ranjan.somiq.core.platform.MediaPicker
-import com.ranjan.somiq.core.platform.MediaType
+import com.ranjan.somiq.core.platform.compressMediaForUpload
 import com.ranjan.somiq.core.platform.readUriToBytes
 import com.ranjan.somiq.core.presentation.error.toAppError
 import com.ranjan.somiq.core.presentation.model.UiText
 import com.ranjan.somiq.core.presentation.viewmodel.BaseViewModel
 import com.ranjan.somiq.core.resources.Res
 import com.ranjan.somiq.core.resources.chat_copied
-import com.ranjan.somiq.core.resources.error_could_not_read_image
-import com.ranjan.somiq.core.util.buildUploadFileName
+import com.ranjan.somiq.core.resources.error_could_not_read_media
+import com.ranjan.somiq.core.util.buildMediaUploadFileName
 import com.ranjan.somiq.core.util.currentTimeMillis
+import com.ranjan.somiq.core.util.isVideoMedia
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -40,7 +46,8 @@ class ConversationViewModel(
     private val initialConversationId: String?,
     private val targetUserId: String?,
     private val initialTitle: String?,
-    private val chatRepository: ChatRepository,
+    private val chatRealtimeUseCase: ChatRealtimeUseCase,
+    private val getConversationsUseCase: GetConversationsUseCase,
     private val createConversationUseCase: CreateConversationUseCase,
     private val getMessagesUseCase: GetMessagesUseCase,
     private val sendMessageUseCase: SendMessageUseCase,
@@ -49,6 +56,7 @@ class ConversationViewModel(
     private val toggleReactionUseCase: ToggleReactionUseCase,
     private val markAsReadUseCase: MarkAsReadUseCase,
     private val uploadChatMediaUseCase: UploadChatMediaUseCase,
+    private val authStateManager: AuthStateManager,
     private val mediaPicker: MediaPicker,
 ) : BaseViewModel<Intent, Effect>() {
 
@@ -64,35 +72,37 @@ class ConversationViewModel(
     private var observationJob: Job? = null
     private var typingStopJob: Job? = null
     private var highlightJob: Job? = null
+    private val activeUploadJobs = mutableMapOf<String, Job>()
     private var lastTypingSentAtMs: Long = 0L
     private var sentTypingActive: Boolean = false
     private var lastMarkedReadMessageId: String? = null
     private var localMessageSeq: Long = 0L
 
     init {
-        chatRepository.ensureSocketStarted()
+        chatRealtimeUseCase.ensureSocketStarted()
         observeConnectionAndErrors()
         handleIntent(Intent.Load)
     }
 
     private fun observeConnectionAndErrors() {
         viewModelScope.launch {
-            val uid = chatRepository.getCurrentUserId()
-            uiState.update { it.copy(currentUserId = uid) }
+            authStateManager.userId.collect { uid ->
+                uiState.update { it.copy(currentUserId = uid) }
+            }
         }
         viewModelScope.launch {
-            chatRepository.connectionState.collect { state ->
+            chatRealtimeUseCase.connectionState.collect { state ->
                 uiState.update { it.copy(connectionState = state) }
             }
         }
         viewModelScope.launch {
-            chatRepository.reconnected.collect {
+            chatRealtimeUseCase.reconnected.collect {
                 val convId = uiState.value.conversationId ?: return@collect
                 loadInitialMessages(convId, showLoading = false)
             }
         }
         viewModelScope.launch {
-            chatRepository.socketErrors.collect { err ->
+            chatRealtimeUseCase.socketErrors.collect { err ->
                 if (err.message.isNotBlank()) {
                     showSnackbar(UiText.Dynamic(err.message))
                 }
@@ -108,6 +118,7 @@ class ConversationViewModel(
             Intent.SendMessage -> submitComposer()
             Intent.AttachImage -> attachAndSendImage()
             is Intent.RetryMessage -> retryMessage(intent.clientMessageId)
+            is Intent.CancelMediaUpload -> cancelMediaUpload(intent.clientMessageId)
             is Intent.OpenImagePreview -> uiState.update { it.copy(previewImageUrl = intent.imageUrl) }
             Intent.CloseImagePreview -> uiState.update { it.copy(previewImageUrl = null) }
             is Intent.OpenMessageActions -> {
@@ -180,13 +191,26 @@ class ConversationViewModel(
     private fun initializeConversation() {
         if (uiState.value.isLoading) return
         viewModelScope.launch {
-            val uid = chatRepository.getCurrentUserId()
+            val uid = authStateManager.getUserId()
             uiState.update { it.copy(currentUserId = uid, error = null) }
 
             val localResolvedConv = uiState.value.conversationId?.let { id ->
-                chatRepository.getLocalConversation(id)
+                getConversationsUseCase.getLocal(id)
             } ?: targetUserId?.let { target ->
-                chatRepository.findLocalDirectConversation(target)
+                getConversationsUseCase.findLocalDirect(target)
+            }
+
+            if (localResolvedConv != null) {
+                val quickMessages = getMessagesUseCase.getLocal(localResolvedConv.id)
+                    .ifEmpty { listOfNotNull(localResolvedConv.lastMessage) }
+                uiState.update {
+                    it.copy(
+                        conversationId = localResolvedConv.id,
+                        conversation = it.conversation ?: localResolvedConv,
+                        messages = if (it.messages.isEmpty()) quickMessages else it.messages,
+                        isLoading = quickMessages.isEmpty() && it.messages.isEmpty(),
+                    )
+                }
             }
 
             val convId = uiState.value.conversationId ?: localResolvedConv?.id ?: run {
@@ -220,7 +244,8 @@ class ConversationViewModel(
                 )
             }
 
-            val cachedMessages = chatRepository.getLocalMessages(convId)
+            val cachedMessages = getMessagesUseCase.getLocal(convId)
+                .ifEmpty { listOfNotNull(localResolvedConv?.lastMessage) }
             uiState.update {
                 it.copy(
                     conversationId = convId,
@@ -230,11 +255,13 @@ class ConversationViewModel(
                 )
             }
 
-            chatRepository.setActiveConversation(convId)
+            chatRealtimeUseCase.setActiveConversation(convId)
             startObservingConversation(convId)
-            if (uiState.value.conversation == null) {
-                chatRepository.getConversation(convId).onSuccess { conv ->
-                    uiState.update { it.copy(conversation = conv) }
+            if (uiState.value.conversation == null && localResolvedConv == null) {
+                viewModelScope.launch {
+                    getConversationsUseCase.fetchRemote(convId).onSuccess { conv ->
+                        uiState.update { it.copy(conversation = conv) }
+                    }
                 }
             }
             loadInitialMessages(convId, showLoading = cachedMessages.isEmpty() && uiState.value.messages.isEmpty())
@@ -245,7 +272,7 @@ class ConversationViewModel(
         if (observationJob?.isActive == true) return
         observationJob = viewModelScope.launch {
             launch {
-                chatRepository.conversations.collect { list ->
+                getConversationsUseCase.conversations.collect { list ->
                     val conv = list.firstOrNull { it.id == conversationId }
                     if (conv != null) {
                         uiState.update { it.copy(conversation = conv) }
@@ -253,13 +280,28 @@ class ConversationViewModel(
                 }
             }
             launch {
+                var observedNonEmpty = false
                 getMessagesUseCase.observe(conversationId).collect { messages ->
-                    uiState.update { it.copy(messages = messages) }
+                    if (messages.isNotEmpty()) {
+                        observedNonEmpty = true
+                    }
+                    uiState.update {
+                        val effective = if (messages.isNotEmpty() || observedNonEmpty) {
+                            messages
+                        } else {
+                            it.messages
+                        }
+                        it.copy(
+                            messages = effective,
+                            isLoading = if (effective.isNotEmpty()) false else it.isLoading,
+                            error = if (effective.isNotEmpty()) null else it.error,
+                        )
+                    }
                     markLatestIncomingAsRead(conversationId, messages)
                 }
             }
             launch {
-                chatRepository.observeTypingUsers(conversationId).collect { typingIds ->
+                chatRealtimeUseCase.observeTypingUsers(conversationId).collect { typingIds ->
                     val participants = uiState.value.conversation?.participants.orEmpty()
                     val names = typingIds.map { typingId ->
                         participants.firstOrNull { it.id == typingId }?.name
@@ -270,7 +312,7 @@ class ConversationViewModel(
                 }
             }
             launch {
-                chatRepository.observeLastReadByOthers(conversationId).collect { readId ->
+                chatRealtimeUseCase.observeLastReadByOthers(conversationId).collect { readId ->
                     uiState.update { it.copy(lastReadMessageIdByOthers = readId) }
                 }
             }
@@ -347,7 +389,7 @@ class ConversationViewModel(
             sentTypingActive = true
             lastTypingSentAtMs = now
             viewModelScope.launch {
-                chatRepository.sendTyping(convId, isTyping = true)
+                chatRealtimeUseCase.sendTyping(convId, isTyping = true)
             }
         }
 
@@ -364,7 +406,7 @@ class ConversationViewModel(
         if (!sentTypingActive) return
         sentTypingActive = false
         viewModelScope.launch {
-            chatRepository.sendTyping(conversationId, isTyping = false)
+            chatRealtimeUseCase.sendTyping(conversationId, isTyping = false)
         }
     }
 
@@ -407,7 +449,7 @@ class ConversationViewModel(
     private fun buildReplyPreview(message: ChatMessage): ReplyPreview {
         val state = uiState.value
         val senderName = if (message.senderId == state.currentUserId) {
-            "You"
+            ""
         } else {
             state.conversation?.participants
                 ?.firstOrNull { it.id == message.senderId }
@@ -467,51 +509,186 @@ class ConversationViewModel(
 
     private fun attachAndSendImage() {
         val convId = uiState.value.conversationId ?: return
-        if (uiState.value.isUploadingAttachment) return
 
         viewModelScope.launch {
-            val uri = mediaPicker.pickMedia(MediaType.IMAGE) ?: return@launch
-            val bytes = readUriToBytes(uri)
-            if (bytes == null) {
-                showSnackbar(UiText.Resource(Res.string.error_could_not_read_image))
-                return@launch
+            val uris = mediaPicker.pickMultipleMedia()
+            if (uris.isEmpty()) return@launch
+
+            val firstReplyPreview = uiState.value.replyingTo?.let { buildReplyPreview(it) }
+            if (firstReplyPreview != null) {
+                uiState.update { it.copy(replyingTo = null) }
             }
 
-            uiState.update { it.copy(isUploadingAttachment = true) }
-            val fileName = buildUploadFileName(
+            val staged = uris.mapIndexed { index, uri ->
+                val clientMessageId = nextClientMessageId()
+                val initialType = if (isVideoMedia(sourceUriOrName = uri)) MessageType.VIDEO else MessageType.IMAGE
+                val itemReply = if (index == 0) firstReplyPreview else null
+                sendMessageUseCase.stageLocalMedia(
+                    conversationId = convId,
+                    localUri = uri,
+                    type = initialType,
+                    clientMessageId = clientMessageId,
+                    replyTo = itemReply,
+                )
+                Triple(clientMessageId, uri, initialType to itemReply)
+            }
+
+            staged.forEach { (clientMessageId, uri, meta) ->
+                val (initialType, itemReply) = meta
+                launchTrackedMediaUpload(
+                    conversationId = convId,
+                    clientMessageId = clientMessageId,
+                    localUri = uri,
+                    initialType = initialType,
+                    replyTo = itemReply,
+                )
+            }
+        }
+    }
+
+    private fun launchTrackedMediaUpload(
+        conversationId: String,
+        clientMessageId: String,
+        localUri: String,
+        initialType: MessageType,
+        replyTo: ReplyPreview?,
+    ) {
+        activeUploadJobs.remove(clientMessageId)?.cancel()
+        val job = viewModelScope.launch {
+            uploadAndSendLocalMedia(
+                conversationId = conversationId,
+                clientMessageId = clientMessageId,
+                localUri = localUri,
+                initialType = initialType,
+                replyTo = replyTo,
+            )
+        }
+        activeUploadJobs[clientMessageId] = job
+        job.invokeOnCompletion {
+            if (activeUploadJobs[clientMessageId] === job) {
+                activeUploadJobs.remove(clientMessageId)
+            }
+        }
+    }
+
+    private suspend fun uploadAndSendLocalMedia(
+        conversationId: String,
+        clientMessageId: String,
+        localUri: String,
+        initialType: MessageType,
+        replyTo: ReplyPreview?,
+    ) {
+        try {
+            val rawBytes = readUriToBytes(localUri)
+            if (rawBytes == null) {
+                sendMessageUseCase.markFailed(conversationId, clientMessageId)
+                showSnackbar(UiText.Resource(Res.string.error_could_not_read_media))
+                return
+            }
+
+            val actualType = if (isVideoMedia(sourceUriOrName = localUri, bytes = rawBytes)) {
+                MessageType.VIDEO
+            } else {
+                initialType
+            }
+            if (actualType != initialType) {
+                sendMessageUseCase.stageLocalMedia(
+                    conversationId = conversationId,
+                    localUri = localUri,
+                    type = actualType,
+                    clientMessageId = clientMessageId,
+                    replyTo = replyTo,
+                )
+            }
+
+            val compressed = compressMediaForUpload(
+                sourceUri = localUri,
+                bytes = rawBytes,
+                isVideo = actualType == MessageType.VIDEO,
+            )
+            currentCoroutineContext().ensureActive()
+
+            val fileName = compressed.extensionOverride?.let { ext ->
+                "chat_${currentTimeMillis()}.$ext"
+            } ?: buildMediaUploadFileName(
                 prefix = "chat",
                 timestampMs = currentTimeMillis(),
-                sourceUri = uri,
-                bytes = bytes,
+                sourceUri = localUri,
+                bytes = compressed.bytes,
             )
-            uploadChatMediaUseCase(bytes = bytes, fileName = fileName).fold(
+            uploadChatMediaUseCase(bytes = compressed.bytes, fileName = fileName).fold(
                 onSuccess = { uploadedUrl ->
-                    val replyPreview = uiState.value.replyingTo?.let { buildReplyPreview(it) }
-                    uiState.update { it.copy(isUploadingAttachment = false, replyingTo = null) }
-                    val clientMessageId = nextClientMessageId()
+                    currentCoroutineContext().ensureActive()
                     sendMessageUseCase(
-                        conversationId = convId,
+                        conversationId = conversationId,
                         content = uploadedUrl,
-                        type = MessageType.IMAGE,
+                        type = actualType,
                         clientMessageId = clientMessageId,
-                        replyTo = replyPreview,
+                        replyTo = replyTo,
                     ).onFailure { e ->
+                        if (e is CancellationException) throw e
+                        sendMessageUseCase.markFailed(conversationId, clientMessageId)
                         showSnackbar(e.toAppError(ScreenError.SendMessageFailed))
                     }
                 },
                 onFailure = { e ->
-                    uiState.update { it.copy(isUploadingAttachment = false) }
+                    if (e is CancellationException) throw e
+                    sendMessageUseCase.markFailed(conversationId, clientMessageId)
                     showSnackbar(e.toAppError(ScreenError.UploadAttachmentFailed))
                 },
             )
+        } catch (e: CancellationException) {
+            throw e
+        }
+    }
+
+    private fun cancelMediaUpload(clientMessageId: String) {
+        val convId = uiState.value.conversationId ?: return
+        activeUploadJobs.remove(clientMessageId)?.cancel()
+        uiState.update { state ->
+            state.copy(
+                messages = state.messages.filterNot {
+                    it.id == clientMessageId || it.clientMessageId == clientMessageId
+                }
+            )
+        }
+        viewModelScope.launch {
+            sendMessageUseCase.cancelLocalMedia(convId, clientMessageId)
         }
     }
 
     private fun retryMessage(clientMessageId: String) {
         val convId = uiState.value.conversationId ?: return
         viewModelScope.launch {
-            sendMessageUseCase.retry(convId, clientMessageId).onFailure { e ->
-                showSnackbar(e.toAppError(ScreenError.SendMessageFailed))
+            val existing = uiState.value.messages.firstOrNull {
+                it.clientMessageId == clientMessageId || it.id == clientMessageId
+            } ?: getMessagesUseCase.getLocal(convId).firstOrNull {
+                it.clientMessageId == clientMessageId || it.id == clientMessageId
+            }
+
+            if (existing != null &&
+                existing.type != MessageType.TEXT &&
+                (existing.content.startsWith("file:", ignoreCase = true) ||
+                    existing.content.startsWith("content:", ignoreCase = true))
+            ) {
+                sendMessageUseCase.stageLocalMedia(
+                    conversationId = convId,
+                    localUri = existing.content,
+                    type = existing.type,
+                    clientMessageId = clientMessageId,
+                    replyTo = existing.replyTo,
+                )
+                launchTrackedMediaUpload(
+                    conversationId = convId,
+                    clientMessageId = clientMessageId,
+                    localUri = existing.content,
+                    initialType = existing.type,
+                    replyTo = existing.replyTo,
+                )
+            } else {
+                sendMessageUseCase.retry(convId, clientMessageId).onFailure { e ->
+                    showSnackbar(e.toAppError(ScreenError.SendMessageFailed))
+                }
             }
         }
     }
@@ -538,13 +715,13 @@ class ConversationViewModel(
 
     override fun onCleared() {
         val convId = uiState.value.conversationId
-        chatRepository.setActiveConversation(null)
+        chatRealtimeUseCase.setActiveConversation(null)
         typingStopJob?.cancel()
         highlightJob?.cancel()
         if (convId != null && sentTypingActive) {
             sentTypingActive = false
             viewModelScope.launch {
-                chatRepository.sendTyping(convId, isTyping = false)
+                chatRealtimeUseCase.sendTyping(convId, isTyping = false)
             }
         }
         super.onCleared()

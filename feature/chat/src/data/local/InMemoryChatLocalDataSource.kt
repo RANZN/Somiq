@@ -100,6 +100,16 @@ class InMemoryChatLocalDataSource : ChatLocalDataSource {
         }
     }
 
+    override suspend fun deleteLocalMessage(conversationId: String, messageIdOrClientId: String) {
+        mutex.withLock {
+            val current = messagesByConv.value[conversationId].orEmpty()
+            val filtered = current.filterNot {
+                it.id == messageIdOrClientId || it.clientMessageId == messageIdOrClientId
+            }
+            messagesByConv.update { it + (conversationId to filtered) }
+        }
+    }
+
     override suspend fun getPendingOutgoingMessages(): List<ChatMessage> =
         messagesByConv.value.values.flatten().filter { it.status != MessageStatus.SENT }
 

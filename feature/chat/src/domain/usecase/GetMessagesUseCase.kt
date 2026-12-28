@@ -11,6 +11,9 @@ class GetMessagesUseCase(
     fun observe(conversationId: String): Flow<List<ChatMessage>> =
         chatRepository.observeMessages(conversationId)
 
+    suspend fun getLocal(conversationId: String): List<ChatMessage> =
+        chatRepository.getLocalMessages(conversationId)
+
     suspend operator fun invoke(
         conversationId: String,
         limit: Int = 20,

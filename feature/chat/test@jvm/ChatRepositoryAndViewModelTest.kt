@@ -16,6 +16,7 @@ import com.ranjan.somiq.chat.domain.model.ConversationType
 import com.ranjan.somiq.chat.domain.model.MessageStatus
 import com.ranjan.somiq.chat.domain.model.MessageType
 import com.ranjan.somiq.chat.domain.model.SocketConnectionState
+import com.ranjan.somiq.chat.domain.usecase.ChatRealtimeUseCase
 import com.ranjan.somiq.chat.domain.usecase.CreateConversationUseCase
 import com.ranjan.somiq.chat.domain.usecase.DeleteMessageUseCase
 import com.ranjan.somiq.chat.domain.usecase.EditMessageUseCase
@@ -78,6 +79,10 @@ class ChatRepositoryAndViewModelTest {
         private val _connectionState = MutableStateFlow(SocketConnectionState.CONNECTED)
         override val connectionState: StateFlow<SocketConnectionState> = _connectionState.asStateFlow()
 
+        fun setConnectionState(state: SocketConnectionState) {
+            _connectionState.value = state
+        }
+
         private val _events = MutableSharedFlow<SocketEvent>(extraBufferCapacity = 64)
         override val events: SharedFlow<SocketEvent> = _events.asSharedFlow()
 
@@ -104,8 +109,11 @@ class ChatRepositoryAndViewModelTest {
         }
     }
 
-    private class FakeMediaPicker : MediaPicker {
-        override suspend fun pickMedia(type: MediaType): String? = null
+    private class FakeMediaPicker(
+        private val multiMedia: List<String> = emptyList(),
+    ) : MediaPicker {
+        override suspend fun pickMedia(type: MediaType): String? = multiMedia.firstOrNull()
+        override suspend fun pickMultipleMedia(maxCount: Int): List<String> = multiMedia.take(maxCount)
     }
 
     private data class StubHttpRequest(val method: String, val path: String, val body: String)
@@ -367,7 +375,8 @@ class ChatRepositoryAndViewModelTest {
                     initialConversationId = null,
                     targetUserId = "user-2",
                     initialTitle = "Alex",
-                    chatRepository = repo,
+                    chatRealtimeUseCase = ChatRealtimeUseCase(repo),
+                    getConversationsUseCase = GetConversationsUseCase(repo),
                     createConversationUseCase = CreateConversationUseCase(repo),
                     getMessagesUseCase = GetMessagesUseCase(repo),
                     sendMessageUseCase = SendMessageUseCase(repo),
@@ -376,6 +385,7 @@ class ChatRepositoryAndViewModelTest {
                     toggleReactionUseCase = ToggleReactionUseCase(repo),
                     markAsReadUseCase = MarkAsReadUseCase(repo),
                     uploadChatMediaUseCase = UploadChatMediaUseCase(repo),
+                    authStateManager = auth,
                     mediaPicker = FakeMediaPicker(),
                 )
 
@@ -399,12 +409,21 @@ class ChatRepositoryAndViewModelTest {
 
                 // Reply/tag incoming message and send
                 vm.handleIntent(ConversationContract.Intent.StartReply(incomingMsg))
+                withTimeout(2_000) {
+                    while (vm.uiState.value.replyingTo?.id != "m-in-1") {
+                        delay(10)
+                    }
+                }
                 assertEquals("m-in-1", vm.uiState.value.replyingTo?.id)
 
                 vm.handleIntent(ConversationContract.Intent.MessageTextChange("Hey Alex"))
                 vm.handleIntent(ConversationContract.Intent.SendMessage)
                 withTimeout(2_000) {
-                    while (ws.sentCommands.none { it is SocketCommand.SendMessage }) {
+                    while (
+                        ws.sentCommands.none { it is SocketCommand.SendMessage } ||
+                        vm.uiState.value.messageText.isNotEmpty() ||
+                        vm.uiState.value.replyingTo != null
+                    ) {
                         delay(20)
                     }
                 }
@@ -447,6 +466,11 @@ class ChatRepositoryAndViewModelTest {
 
                 // Edit own message
                 vm.handleIntent(ConversationContract.Intent.StartEdit(ownSent))
+                withTimeout(2_000) {
+                    while (vm.uiState.value.messageText != "Hey Alex") {
+                        delay(10)
+                    }
+                }
                 assertEquals("Hey Alex", vm.uiState.value.messageText)
                 vm.handleIntent(ConversationContract.Intent.MessageTextChange("Hey Alex!"))
                 vm.handleIntent(ConversationContract.Intent.SendMessage)
@@ -511,7 +535,8 @@ class ChatRepositoryAndViewModelTest {
                 val vm = NewChatViewModel(
                     searchChatUsersUseCase = SearchChatUsersUseCase(repo),
                     createConversationUseCase = CreateConversationUseCase(repo),
-                    chatRepository = repo,
+                    getConversationsUseCase = GetConversationsUseCase(repo),
+                    authStateManager = auth,
                 )
 
                 vm.handleIntent(NewChatContract.Intent.OnQueryChange("alex"))
@@ -529,7 +554,7 @@ class ChatRepositoryAndViewModelTest {
                 assertEquals("conv-new", effect.conversationId)
 
                 // ChatListViewModel also sees the created conversation in reactive list
-                val listVm = ChatListViewModel(GetConversationsUseCase(repo), repo)
+                val listVm = ChatListViewModel(GetConversationsUseCase(repo), ChatRealtimeUseCase(repo), auth)
                 withTimeout(2_000) {
                     while (listVm.uiState.value.conversations.isEmpty()) {
                         delay(20)
@@ -577,7 +602,7 @@ class ChatRepositoryAndViewModelTest {
 
             val repo = ChatRepositoryImpl(httpClient, ws, auth, scope, local)
             try {
-                val listVm = ChatListViewModel(GetConversationsUseCase(repo), repo)
+                val listVm = ChatListViewModel(GetConversationsUseCase(repo), ChatRealtimeUseCase(repo), auth)
                 withTimeout(2_000) {
                     while (listVm.uiState.value.conversations.isEmpty() || listVm.uiState.value.isLoading) {
                         delay(20)
@@ -590,7 +615,8 @@ class ChatRepositoryAndViewModelTest {
                     initialConversationId = null,
                     targetUserId = "user-2",
                     initialTitle = null,
-                    chatRepository = repo,
+                    chatRealtimeUseCase = ChatRealtimeUseCase(repo),
+                    getConversationsUseCase = GetConversationsUseCase(repo),
                     createConversationUseCase = CreateConversationUseCase(repo),
                     getMessagesUseCase = GetMessagesUseCase(repo),
                     sendMessageUseCase = SendMessageUseCase(repo),
@@ -599,6 +625,7 @@ class ChatRepositoryAndViewModelTest {
                     toggleReactionUseCase = ToggleReactionUseCase(repo),
                     markAsReadUseCase = MarkAsReadUseCase(repo),
                     uploadChatMediaUseCase = UploadChatMediaUseCase(repo),
+                    authStateManager = auth,
                     mediaPicker = FakeMediaPicker(),
                 )
                 withTimeout(2_000) {
@@ -609,9 +636,249 @@ class ChatRepositoryAndViewModelTest {
                 assertEquals("cached-conv", convVm.uiState.value.conversationId)
                 assertEquals("Cached offline message", convVm.uiState.value.messages.first().content)
                 assertEquals(null, convVm.uiState.value.error)
+
+                // Reconnecting with only conversation lastMessage cached shows it immediately
+                ws.setConnectionState(SocketConnectionState.RECONNECTING)
+                local.upsertConversation(
+                    ChatConversation(
+                        id = "cached-conv-last-only",
+                        type = ConversationType.DIRECT,
+                        createdAt = "2026-12-26T11:00:00Z",
+                        updatedAt = "2026-12-26T11:00:00Z",
+                        updatedAtMillis = 2_000L,
+                        participantIds = listOf("user-1", "user-3"),
+                        participants = listOf(ChatParticipant("user-3", "Sam", "sam")),
+                        lastMessage = ChatMessage(
+                            id = "last-msg-3",
+                            conversationId = "cached-conv-last-only",
+                            senderId = "user-3",
+                            content = "Last cached ping",
+                            type = MessageType.TEXT,
+                            createdAt = "2026-12-26T11:00:00Z",
+                            createdAtMillis = 2_000L,
+                        ),
+                    )
+                )
+                val lastOnlyVm = ConversationViewModel(
+                    initialConversationId = "cached-conv-last-only",
+                    targetUserId = "user-3",
+                    initialTitle = "Sam",
+                    chatRealtimeUseCase = ChatRealtimeUseCase(repo),
+                    getConversationsUseCase = GetConversationsUseCase(repo),
+                    createConversationUseCase = CreateConversationUseCase(repo),
+                    getMessagesUseCase = GetMessagesUseCase(repo),
+                    sendMessageUseCase = SendMessageUseCase(repo),
+                    editMessageUseCase = EditMessageUseCase(repo),
+                    deleteMessageUseCase = DeleteMessageUseCase(repo),
+                    toggleReactionUseCase = ToggleReactionUseCase(repo),
+                    markAsReadUseCase = MarkAsReadUseCase(repo),
+                    uploadChatMediaUseCase = UploadChatMediaUseCase(repo),
+                    authStateManager = auth,
+                    mediaPicker = FakeMediaPicker(),
+                )
+                withTimeout(2_000) {
+                    while (lastOnlyVm.uiState.value.messages.isEmpty()) {
+                        delay(20)
+                    }
+                }
+                assertEquals(SocketConnectionState.RECONNECTING, lastOnlyVm.uiState.value.connectionState)
+                assertEquals("Last cached ping", lastOnlyVm.uiState.value.messages.first().content)
+                assertEquals(false, lastOnlyVm.uiState.value.isLoading)
             } finally {
                 httpClient.close()
                 scope.cancel()
             }
         }
+
+    @Test
+    fun `ConversationViewModel stages selected image and video immediately then uploads or retries`(): Unit {
+        val imgFile = java.io.File.createTempFile("somiq_test_img", ".png").apply {
+            writeBytes(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+            deleteOnExit()
+        }
+        val vidFile = java.io.File.createTempFile("somiq_test_vid", ".mp4").apply {
+            writeBytes(
+                byteArrayOf(
+                    0x00, 0x00, 0x00, 0x18,
+                    'f'.code.toByte(), 't'.code.toByte(), 'y'.code.toByte(), 'p'.code.toByte(),
+                    'i'.code.toByte(), 's'.code.toByte(), 'o'.code.toByte(), 'm'.code.toByte(),
+                )
+            )
+            deleteOnExit()
+        }
+        var failUploads = true
+
+        withStubHttpServer(
+            handler = { req ->
+                when {
+                    req.method == "POST" && req.path.startsWith("/v1/media/upload") -> {
+                        if (failUploads) {
+                            StubHttpResponse(503, "Service Unavailable", """{"message":"upload failed"}""")
+                        } else {
+                            Thread.sleep(60)
+                            val url = if (req.body.contains("chat_") && req.body.contains(".mp4")) {
+                                "/uploads/u1/chat/clip.mp4"
+                            } else {
+                                "/uploads/u1/chat/photo.png"
+                            }
+                            StubHttpResponse(201, "Created", """{"url":"$url"}""")
+                        }
+                    }
+                    else -> StubHttpResponse(404, "Not Found", """{"message":"not found"}""")
+                }
+            }
+        ) { baseUrl, _ ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val httpClient = provideNonAuthHttpClient(baseUrl)
+            val ws = FakeWebSocketClient()
+            val auth = FakeAuthStateManager("user-1")
+            val local = InMemoryChatLocalDataSource()
+            local.upsertConversation(
+                ChatConversation(
+                    id = "conv-media",
+                    type = ConversationType.DIRECT,
+                    createdAt = "2026-12-26T10:00:00Z",
+                    updatedAt = "2026-12-26T10:00:00Z",
+                    updatedAtMillis = 1_000L,
+                    participantIds = listOf("user-1", "user-2"),
+                    participants = listOf(ChatParticipant("user-2", "Alex", "alex")),
+                )
+            )
+            val repo = ChatRepositoryImpl(httpClient, ws, auth, scope, local)
+            val imgUri = imgFile.toURI().toString()
+            val vidUri = vidFile.toURI().toString()
+
+            try {
+                val vm = ConversationViewModel(
+                    initialConversationId = "conv-media",
+                    targetUserId = "user-2",
+                    initialTitle = "Alex",
+                    chatRealtimeUseCase = ChatRealtimeUseCase(repo),
+                    getConversationsUseCase = GetConversationsUseCase(repo),
+                    createConversationUseCase = CreateConversationUseCase(repo),
+                    getMessagesUseCase = GetMessagesUseCase(repo),
+                    sendMessageUseCase = SendMessageUseCase(repo),
+                    editMessageUseCase = EditMessageUseCase(repo),
+                    deleteMessageUseCase = DeleteMessageUseCase(repo),
+                    toggleReactionUseCase = ToggleReactionUseCase(repo),
+                    markAsReadUseCase = MarkAsReadUseCase(repo),
+                    uploadChatMediaUseCase = UploadChatMediaUseCase(repo),
+                    authStateManager = auth,
+                    mediaPicker = FakeMediaPicker(listOf(imgUri, vidUri)),
+                )
+
+                vm.handleIntent(ConversationContract.Intent.AttachImage)
+
+                // Both media items are staged immediately as bubbles with local URIs and mark FAILED when upload fails
+                withTimeout(2_000) {
+                    while (vm.uiState.value.messages.count { it.status == MessageStatus.FAILED } < 2) {
+                        delay(20)
+                    }
+                }
+                val failedMsgs = vm.uiState.value.messages
+                assertEquals(2, failedMsgs.size)
+                assertTrue(failedMsgs.any { it.type == MessageType.IMAGE && it.content == imgUri })
+                assertTrue(failedMsgs.any { it.type == MessageType.VIDEO && it.content == vidUri })
+                assertTrue(ws.sentCommands.none { it is SocketCommand.SendMessage })
+
+                // Retrying when upload succeeds sends both via WebSocket with IMAGE and VIDEO types
+                failUploads = false
+                failedMsgs.forEach { msg ->
+                    vm.handleIntent(ConversationContract.Intent.RetryMessage(msg.clientMessageId ?: msg.id))
+                }
+                withTimeout(2_000) {
+                    while (ws.sentCommands.filterIsInstance<SocketCommand.SendMessage>().size < 2) {
+                        delay(20)
+                    }
+                }
+                val sentTypes = ws.sentCommands.filterIsInstance<SocketCommand.SendMessage>().map { it.messageType }.toSet()
+                assertEquals(setOf(MessageTypeDto.IMAGE, MessageTypeDto.VIDEO), sentTypes)
+            } finally {
+                httpClient.close()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `ConversationViewModel cancels ongoing media upload and removes pending bubble`(): Unit {
+        val imgFile = java.io.File.createTempFile("somiq_cancel_img", ".png").apply {
+            writeBytes(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+            deleteOnExit()
+        }
+
+        withStubHttpServer(
+            handler = { req ->
+                when {
+                    req.method == "POST" && req.path.startsWith("/v1/media/upload") -> {
+                        Thread.sleep(600)
+                        StubHttpResponse(201, "Created", """{"url":"/uploads/u1/chat/cancelled.png"}""")
+                    }
+                    else -> StubHttpResponse(404, "Not Found", """{"message":"not found"}""")
+                }
+            }
+        ) { baseUrl, _ ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val httpClient = provideNonAuthHttpClient(baseUrl)
+            val ws = FakeWebSocketClient()
+            val auth = FakeAuthStateManager("user-1")
+            val local = InMemoryChatLocalDataSource()
+            local.upsertConversation(
+                ChatConversation(
+                    id = "conv-cancel",
+                    type = ConversationType.DIRECT,
+                    createdAt = "2026-12-26T10:00:00Z",
+                    updatedAt = "2026-12-26T10:00:00Z",
+                    updatedAtMillis = 1_000L,
+                    participantIds = listOf("user-1", "user-2"),
+                    participants = listOf(ChatParticipant("user-2", "Alex", "alex")),
+                )
+            )
+            val repo = ChatRepositoryImpl(httpClient, ws, auth, scope, local)
+            val imgUri = imgFile.toURI().toString()
+
+            try {
+                val vm = ConversationViewModel(
+                    initialConversationId = "conv-cancel",
+                    targetUserId = "user-2",
+                    initialTitle = "Alex",
+                    chatRealtimeUseCase = ChatRealtimeUseCase(repo),
+                    getConversationsUseCase = GetConversationsUseCase(repo),
+                    createConversationUseCase = CreateConversationUseCase(repo),
+                    getMessagesUseCase = GetMessagesUseCase(repo),
+                    sendMessageUseCase = SendMessageUseCase(repo),
+                    editMessageUseCase = EditMessageUseCase(repo),
+                    deleteMessageUseCase = DeleteMessageUseCase(repo),
+                    toggleReactionUseCase = ToggleReactionUseCase(repo),
+                    markAsReadUseCase = MarkAsReadUseCase(repo),
+                    uploadChatMediaUseCase = UploadChatMediaUseCase(repo),
+                    authStateManager = auth,
+                    mediaPicker = FakeMediaPicker(listOf(imgUri)),
+                )
+
+                vm.handleIntent(ConversationContract.Intent.AttachImage)
+                withTimeout(2_000) {
+                    while (vm.uiState.value.messages.none { it.status == MessageStatus.SENDING }) {
+                        delay(10)
+                    }
+                }
+                val pending = vm.uiState.value.messages.first { it.status == MessageStatus.SENDING }
+                vm.handleIntent(
+                    ConversationContract.Intent.CancelMediaUpload(pending.clientMessageId ?: pending.id)
+                )
+
+                withTimeout(2_000) {
+                    while (vm.uiState.value.messages.isNotEmpty()) {
+                        delay(10)
+                    }
+                }
+                delay(700)
+                assertTrue(vm.uiState.value.messages.isEmpty())
+                assertTrue(ws.sentCommands.none { it is SocketCommand.SendMessage })
+            } finally {
+                httpClient.close()
+                scope.cancel()
+            }
+        }
+    }
 }

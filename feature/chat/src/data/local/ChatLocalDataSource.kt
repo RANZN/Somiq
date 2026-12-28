@@ -21,6 +21,7 @@ interface ChatLocalDataSource {
     suspend fun upsertMessages(conversationId: String, messages: List<ChatMessage>)
     suspend fun upsertMessage(message: ChatMessage)
     suspend fun replaceOptimisticMessage(clientMessageId: String, confirmed: ChatMessage)
+    suspend fun deleteLocalMessage(conversationId: String, messageIdOrClientId: String)
     suspend fun getPendingOutgoingMessages(): List<ChatMessage>
 
     suspend fun getCachedParticipants(): Map<String, ChatParticipant>

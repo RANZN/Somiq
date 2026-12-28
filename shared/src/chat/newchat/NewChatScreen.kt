@@ -1,8 +1,9 @@
-package com.ranjan.somiq.chat.ui.newchat
+package com.ranjan.somiq.chat.newchat
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -45,9 +48,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ranjan.somiq.chat.domain.model.ChatParticipant
-import com.ranjan.somiq.chat.ui.components.ChatAvatar
 import com.ranjan.somiq.chat.ui.newchat.NewChatContract.Intent
 import com.ranjan.somiq.chat.ui.newchat.NewChatContract.UiState
+import com.ranjan.somiq.chat.components.ChatAvatar
 import com.ranjan.somiq.core.presentation.error.asString
 import com.ranjan.somiq.core.resources.Res
 import com.ranjan.somiq.core.resources.action_back
@@ -66,6 +69,7 @@ import org.jetbrains.compose.resources.stringResource
 fun NewChatScreen(
     uiState: UiState,
     onIntent: (Intent) -> Unit,
+    listOverlay: (@Composable BoxScope.(LazyListState) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -207,7 +211,7 @@ fun NewChatScreen(
                                     .clickable { onIntent(Intent.RetrySearch) },
                             ) {
                                 Text(
-                                    text = uiState.error.asString(),
+                                    text = uiState.error?.asString().orEmpty(),
                                     color = MaterialTheme.colorScheme.error,
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
@@ -248,22 +252,27 @@ fun NewChatScreen(
 
                     else -> {
                         val selectedIds = uiState.selectedUsers.mapTo(HashSet()) { it.id }
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize().testTag("new_chat_user_list"),
-                            contentPadding = PaddingValues(vertical = 8.dp),
-                        ) {
-                            items(
-                                items = uiState.displayedUsers,
-                                key = { it.id },
-                            ) { user ->
-                                val isSelected = user.id in selectedIds
-                                UserPickerRow(
-                                    user = user,
-                                    showCheckbox = uiState.isGroupMode,
-                                    isSelected = isSelected,
-                                    onClick = { onIntent(Intent.OnUserClick(user)) },
-                                )
+                        val listState = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize().testTag("new_chat_user_list"),
+                                contentPadding = PaddingValues(vertical = 8.dp),
+                            ) {
+                                items(
+                                    items = uiState.displayedUsers,
+                                    key = { it.id },
+                                ) { user ->
+                                    val isSelected = user.id in selectedIds
+                                    UserPickerRow(
+                                        user = user,
+                                        showCheckbox = uiState.isGroupMode,
+                                        isSelected = isSelected,
+                                        onClick = { onIntent(Intent.OnUserClick(user)) },
+                                    )
+                                }
                             }
+                            listOverlay?.invoke(this, listState)
                         }
                     }
                 }

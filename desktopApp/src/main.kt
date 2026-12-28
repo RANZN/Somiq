@@ -9,6 +9,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.ranjan.somiq.core.resources.Res
 import com.ranjan.somiq.core.resources.app_name
+import com.ranjan.somiq.chat.DesktopChatUiProvider
 import com.ranjan.somiq.di.initKoin
 import org.jetbrains.compose.resources.stringResource
 import java.awt.Dimension
@@ -28,6 +29,6 @@ fun main() = application {
         title = stringResource(Res.string.app_name),
     ) {
         window.minimumSize = DesktopMinimumWindowSize
-        App()
+        App(chatUiProvider = DesktopChatUiProvider)
     }
 }

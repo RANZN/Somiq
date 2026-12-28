@@ -164,5 +164,10 @@
     <string name="chat_end_call">End call</string>
     <string name="chat_turn_off_camera">Turn off camera</string>
     <string name="chat_turn_on_camera">Turn on camera</string>
+    <string name="chat_desktop_empty_title">Select a conversation</string>
+    <string name="chat_desktop_empty_subtitle">Choose a thread from the sidebar or start a new chat</string>
+    <string name="chat_mute">Mute microphone</string>
+    <string name="chat_unmute">Unmute microphone</string>
+    <string name="chat_speaker">Speaker</string>
 
 </resources>

@@ -19,10 +19,6 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.ranjan.somiq.app.home.ui.HomeNavigationHost
 import com.ranjan.somiq.app.postDetail.ui.PostDetailHostScreen
-import com.ranjan.somiq.chat.ui.conversation.ConversationScreenHost
-import com.ranjan.somiq.chat.ui.newchat.NewChatScreenHost
-import com.ranjan.somiq.chat.ui.videocall.VideoCallScreenHost
-import com.ranjan.somiq.chat.ui.voicecall.VoiceCallScreenHost
 import com.ranjan.somiq.collections.CollectionsScreen
 import com.ranjan.somiq.feed.ui.storyview.StoryViewScreenHost
 import com.ranjan.somiq.navigation.AppNavGraph.Collections
@@ -68,6 +64,8 @@ fun EntryProviderScope<NavKey>.homeEntries(backStack: NavBackStack<NavKey>) {
                 )
             },
             onNavigateToNewChat = { backStack.add(NewChat) },
+            onStartVoiceCall = { userId, userName -> backStack.add(VoiceCall(userId, userName)) },
+            onStartVideoCall = { userId, userName -> backStack.add(VideoCall(userId, userName)) },
             onNavigateToNotifications = { backStack.add(Notifications) },
             onNavigateToCreatePost = { backStack.add(CreatePostScreen) },
             onNavigateToEditPost = { postId -> backStack.add(EditPostScreen(postId)) },
@@ -121,7 +119,7 @@ fun EntryProviderScope<NavKey>.homeEntries(backStack: NavBackStack<NavKey>) {
     }
 
     entry<NewChat> {
-        NewChatScreenHost(
+        LocalChatUiProvider.current?.NewChat(
             onNavigateBack = { backStack.removeLastOrNull() },
             onNavigateToConversation = { conversationId, otherUserId, title ->
                 backStack.removeLastOrNull()
@@ -133,33 +131,37 @@ fun EntryProviderScope<NavKey>.homeEntries(backStack: NavBackStack<NavKey>) {
                     )
                 )
             },
+            modifier = Modifier,
         )
     }
 
     entry<Conversation> { key: Conversation ->
-        ConversationScreenHost(
+        LocalChatUiProvider.current?.Conversation(
             conversationId = key.conversationId,
             targetUserId = key.targetUserId,
             initialTitle = key.title,
             onNavigateBack = { backStack.removeLastOrNull() },
-            onStartVoiceCall = { userId, _ -> backStack.add(VoiceCall(userId)) },
-            onStartVideoCall = { userId, _ -> backStack.add(VideoCall(userId)) },
+            onStartVoiceCall = { userId, userName -> backStack.add(VoiceCall(userId, userName)) },
+            onStartVideoCall = { userId, userName -> backStack.add(VideoCall(userId, userName)) },
+            modifier = Modifier,
         )
     }
 
     entry<VoiceCall> { key: VoiceCall ->
-        VoiceCallScreenHost(
+        LocalChatUiProvider.current?.VoiceCall(
             otherUserId = key.userId,
-            otherUserName = "User",
+            otherUserName = key.userName,
             onCallEnded = { backStack.removeLastOrNull() },
+            modifier = Modifier,
         )
     }
 
     entry<VideoCall> { key: VideoCall ->
-        VideoCallScreenHost(
+        LocalChatUiProvider.current?.VideoCall(
             otherUserId = key.userId,
-            otherUserName = "User",
+            otherUserName = key.userName,
             onCallEnded = { backStack.removeLastOrNull() },
+            modifier = Modifier,
         )
     }
 

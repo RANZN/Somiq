@@ -1,4 +1,4 @@
-package com.ranjan.somiq.chat.ui.chatlist
+package com.ranjan.somiq.chat.chatlist
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ranjan.somiq.chat.ui.chatlist.ChatListContract.Effect
 import com.ranjan.somiq.chat.ui.chatlist.ChatListContract.Intent
+import com.ranjan.somiq.chat.ui.chatlist.ChatListViewModel
 import com.ranjan.somiq.core.presentation.model.ScreenUiConfig
 import com.ranjan.somiq.core.presentation.util.collectEffects
 import com.ranjan.somiq.core.resources.Res

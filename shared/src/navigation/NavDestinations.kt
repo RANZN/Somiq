@@ -60,10 +60,10 @@ sealed interface AppNavGraph : NavKey {
     ) : AppNavGraph
 
     @Serializable
-    data class VoiceCall(val userId: String) : AppNavGraph
+    data class VoiceCall(val userId: String, val userName: String = "User") : AppNavGraph
 
     @Serializable
-    data class VideoCall(val userId: String) : AppNavGraph
+    data class VideoCall(val userId: String, val userName: String = "User") : AppNavGraph
 
     @Serializable
     data object Settings : AppNavGraph

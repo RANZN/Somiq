@@ -3,9 +3,19 @@ product: android/app
 dependencies:
   - //shared
   - //core
+  - //feature/chat
   - $libs.androidx.activity.compose
-  - $compose.preview
-  - $compose.uiTooling
+  - $libs.runtime
+  - $libs.foundation
+  - $libs.material3
+  - $libs.ui
+  - $libs.components.resources
+  - $libs.ui.tooling.preview
+  - $libs.ui.tooling
+  - $libs.material.icons.extended
+  - $libs.androidx.lifecycle.viewmodelCompose
+  - $libs.androidx.lifecycle.runtimeCompose
+  - $libs.koin.compose.viewmodel
   - $libs.koin.android
   - $libs.chucker.release
 

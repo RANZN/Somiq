@@ -10,12 +10,16 @@ import com.ranjan.somiq.core.di.AppImageLoaderFactory
 import com.ranjan.somiq.core.di.LocalAppImageLoader
 import com.ranjan.somiq.core.presentation.snackbar.LocalSnackbar
 import com.ranjan.somiq.navigation.AppNavigation
+import com.ranjan.somiq.navigation.ChatUiProvider
+import com.ranjan.somiq.navigation.LocalChatUiProvider
 import com.ranjan.somiq.presentation.theme.MyApplicationTheme
 import org.koin.compose.koinInject
 
 @Composable
 @Preview
-fun App() {
+fun App(
+    chatUiProvider: ChatUiProvider? = null,
+) {
     val context = LocalPlatformContext.current
     val imageLoaderFactory: AppImageLoaderFactory = koinInject()
     val imageLoader = remember(imageLoaderFactory, context) {
@@ -27,6 +31,7 @@ fun App() {
         CompositionLocalProvider(
             LocalSnackbar provides snackbarHostState,
             LocalAppImageLoader provides imageLoader,
+            LocalChatUiProvider provides chatUiProvider,
         ) {
             AppNavigation()
         }

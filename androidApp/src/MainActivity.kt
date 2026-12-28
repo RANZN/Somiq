@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import com.ranjan.somiq.chat.AndroidChatUiProvider
 import com.ranjan.somiq.core.platform.AndroidMediaPicker
 import org.koin.android.ext.android.inject
 
@@ -17,7 +18,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         mediaPicker.register(this)
         setContent {
-            App()
+            App(chatUiProvider = AndroidChatUiProvider)
         }
     }
 }

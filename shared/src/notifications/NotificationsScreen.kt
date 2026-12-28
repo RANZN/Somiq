@@ -20,6 +20,7 @@ import com.ranjan.somiq.notifications.NotificationsContract.Intent
 import com.ranjan.somiq.notifications.NotificationsContract.UiState
 import org.jetbrains.compose.resources.stringResource
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsScreen(
     uiState: UiState,
